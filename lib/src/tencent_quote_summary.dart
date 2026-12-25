@@ -66,7 +66,7 @@ extension _QuoteSummary on _TencentStockChartPageState {
     final rate = quote.changePercent ?? (delta / prior * 100);
     final percent = _signedPercent(rate);
     final amount = delta == 0 && rate != 0
-        ? '涨跌额精度不足'
+        ? _tr('涨跌额精度不足')
         : '${delta > 0 ? '+' : ''}${_quotePrice(delta == 0 ? 0 : delta)}';
     final direction = rate != 0 ? rate : delta;
     return (
@@ -92,14 +92,14 @@ extension _QuoteSummary on _TencentStockChartPageState {
         else if (quote?.delayed == true ||
             (_market == TencentMarket.us && !isTencentUsIndex(_symbol)))
           '延迟',
-      ].join(' · ');
+      ].map((label) => _tr(label)).join(' · ');
 
   String _priceUnit(TencentSnapshot quote) =>
-      isTencentOverseasIndex(_symbol) ? '点' : quote.currency;
+      isTencentOverseasIndex(_symbol) ? _tr('点') : quote.currency;
 
   String? _priceNotice(TencentSnapshot quote) {
-    if (_referenceLabel(quote) != null) return '暂无现价';
-    return quote.last == null ? '报价精度不足' : null;
+    if (_referenceLabel(quote) != null) return _tr('暂无现价');
+    return quote.last == null ? _tr('报价精度不足') : null;
   }
 
   // Leave room for the range caption even with five-digit index levels.
@@ -111,10 +111,24 @@ extension _QuoteSummary on _TencentStockChartPageState {
         ),
       );
 
+  String? _stripNotice(TencentSnapshot quote) {
+    if (_zeroVolumeReference(quote.time, quote.volume)) return _tr('零成交参考价');
+    if (_hkClosingReference != null) return _tr('收盘参考价');
+    if (_usCloseNotice(_intradayLine) != null) return _tr('分时末价与快照不同');
+    if (_distributionNotice != null) return _tr('当日除息');
+    if (_ukQuoteUnits.length > 1) return _tr('计价单位有差异');
+    if (_otherUkPrices.containsKey(_Feed.snapshot)) return _tr('同一时点报价有差异');
+    if (_ukDayNotice != null) return _tr('当日报价与日K不同');
+    return _ukPriorLabel;
+  }
+
   Widget _buildMarketStrip() {
     final q = _snapshot;
     final last = q?.last;
     final change = _change(q);
+    final market = Text(_marketLabel(q),
+        style: const TextStyle(
+            fontSize: 12, color: _blue, fontWeight: FontWeight.w600));
     return Material(
       color: Colors.white,
       child: InkWell(
@@ -126,11 +140,12 @@ extension _QuoteSummary on _TencentStockChartPageState {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Row(children: [
-                Text(_marketLabel(q),
-                    style: const TextStyle(
-                        fontSize: 12,
-                        color: _blue,
-                        fontWeight: FontWeight.w600)),
+                if (!_tr.isCjk)
+                  Flexible(
+                      flex: 2,
+                      child: FittedBox(fit: BoxFit.scaleDown, child: market))
+                else
+                  market,
                 const SizedBox(width: 9),
                 Expanded(
                   child: Text(q == null || q.name.isEmpty ? _symbol : q.name,
@@ -168,28 +183,7 @@ extension _QuoteSummary on _TencentStockChartPageState {
                                       fontFeatures: _digits,
                                       fontSize: 13,
                                       fontWeight: FontWeight.w600))
-                            else if (_zeroVolumeReference(q.time, q.volume))
-                              const Text('零成交参考价',
-                                  style: TextStyle(fontSize: 11, color: _blue))
-                            else if (_hkClosingReference != null)
-                              const Text('收盘参考价',
-                                  style: TextStyle(fontSize: 11, color: _blue))
-                            else if (_usCloseNotice(_intradayLine) != null)
-                              const Text('分时末价与快照不同',
-                                  style: TextStyle(fontSize: 11, color: _blue))
-                            else if (_distributionNotice != null)
-                              const Text('当日除息',
-                                  style: TextStyle(fontSize: 11, color: _blue))
-                            else if (_ukQuoteUnits.length > 1)
-                              const Text('计价单位有差异',
-                                  style: TextStyle(fontSize: 11, color: _blue))
-                            else if (_otherUkPrices.containsKey(_Feed.snapshot))
-                              const Text('同一时点报价有差异',
-                                  style: TextStyle(fontSize: 11, color: _blue))
-                            else if (_ukDayNotice != null)
-                              const Text('当日报价与日K不同',
-                                  style: TextStyle(fontSize: 11, color: _blue))
-                            else if (_ukPriorLabel case final label?)
+                            else if (_stripNotice(q) case final label?)
                               Text(label,
                                   style: const TextStyle(
                                       fontSize: 11, color: _blue)),
@@ -199,7 +193,7 @@ extension _QuoteSummary on _TencentStockChartPageState {
                 ],
                 if (q != null || _overviewOpen)
                   Icon(_overviewOpen ? Icons.expand_less : Icons.expand_more,
-                      semanticLabel: _overviewOpen ? '收起行情' : '行情概览',
+                      semanticLabel: _tr(_overviewOpen ? '收起行情' : '行情概览'),
                       size: 20,
                       color: _muted),
               ]),
@@ -216,14 +210,14 @@ extension _QuoteSummary on _TencentStockChartPageState {
       if (!_overviewOpen || _failed.contains(_visibleFeed)) {
         return const SizedBox.shrink();
       }
-      return const Center(child: Text('等待本交易日报价'));
+      return Center(child: Text(_tr('等待本交易日报价')));
     }
     final prior = _orderBook?.previousClose;
     final last = quote.last;
     final reference = _referenceLabel(quote) != null;
     final priceNotice = _priceNotice(quote);
     final change = _change(quote);
-    final unit = _candleVolumeUnit;
+    final unit = _tr(_candleVolumeUnit);
     final volume = quote.volume;
     final bounds = _conflictingVolumes;
     final volumeText = bounds != null
@@ -241,29 +235,29 @@ extension _QuoteSummary on _TencentStockChartPageState {
         quote.time.toIso8601String().substring(0, 19).replaceFirst('T', ' ');
     final values = <(String, String)>[
       if (reference) ...[
-        if (last != null) ('历史参考价', _quotePrice(last)),
+        if (last != null) (_tr('历史参考价'), _quotePrice(last)),
       ] else ...[
-        (historical ? '当日开盘' : '今开', _quotePrice(quote.open)),
-        (historical ? '前收盘' : '昨收', _quotePrice(prior)),
-        ('最高', _quotePrice(high)),
-        ('最低', _quotePrice(low)),
+        (_tr(historical ? '当日开盘' : '今开'), _quotePrice(quote.open)),
+        (_tr(historical ? '前收盘' : '昨收'), _quotePrice(prior)),
+        (_tr('最高'), _quotePrice(high)),
+        (_tr('最低'), _quotePrice(low)),
         if (_showVolume) ...[
           if (_isHkIndex)
-            ('成交额（万港元）', volume?.toStringAsFixed(4) ?? '—')
+            (_tr('成交额（万港元）'), volume?.toStringAsFixed(4) ?? '—')
           else
-            ('成交量（$unit）', volumeText),
+            (_tr('成交量（{0}）', [unit]), volumeText),
         ],
       ],
-      ('计价单位', _priceUnit(quote).isEmpty ? '—' : _priceUnit(quote)),
+      (_tr('计价单位'), _priceUnit(quote).isEmpty ? '—' : _priceUnit(quote)),
       if (!reference) ...[
         for (final level in _orderBook?.buys ?? const <TencentOrderLevel>[])
           (
-            '买${level.level} · 价 / 量',
+            _tr('买{0} · 价 / 量', [level.level]),
             '${level.priceText}  /  ${_formatPanelVolume(level.volume)}'
           ),
         for (final level in _orderBook?.sells ?? const <TencentOrderLevel>[])
           (
-            '卖${level.level} · 价 / 量',
+            _tr('卖{0} · 价 / 量', [level.level]),
             '${level.priceText}  /  ${_formatPanelVolume(level.volume)}'
           ),
       ],
@@ -308,6 +302,7 @@ extension _QuoteSummary on _TencentStockChartPageState {
                                   fontFeatures: _digits)),
                           if (change.detail.isNotEmpty)
                             Text(change.detail,
+                                textDirection: TextDirection.ltr,
                                 style: TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w600,
@@ -315,14 +310,14 @@ extension _QuoteSummary on _TencentStockChartPageState {
                                     fontFeatures: _digits)),
                         ]),
                     if (historical)
-                      Text('历史快照 · 截至 $time',
+                      Text(_tr('历史快照 · 截至 {0}', [time]),
                           style: const TextStyle(
                               color: _blue,
                               fontWeight: FontWeight.w600,
                               fontSize: 14,
                               fontFeatures: _digits))
                     else
-                      Text('${reference ? '快照时间' : '行情时间'}  $time',
+                      Text(_tr(reference ? '快照时间  {0}' : '行情时间  {0}', [time]),
                           style: const TextStyle(
                               color: _muted,
                               fontSize: 12,
@@ -335,31 +330,36 @@ extension _QuoteSummary on _TencentStockChartPageState {
                         low <= high &&
                         (last < low || last > high)) ...[
                       const SizedBox(height: 8),
-                      const Text('现价超出快照区间，已保留原始报价。',
-                          style: TextStyle(fontSize: 12, color: _blue)),
+                      Text(_tr('现价超出快照区间，已保留原始报价。'),
+                          style: const TextStyle(fontSize: 12, color: _blue)),
                     ],
                     if (_ukQuoteUnits.length > 1) ...[
                       const SizedBox(height: 8),
                       Text(
-                          '本次查询收到 ${_ukQuoteUnits.join('、')} 等不同计价单位，'
-                          '按当前快照原值展示，未做换算。',
+                          _tr('本次查询收到 {0} 等不同计价单位，按当前快照原值展示，未做换算。',
+                              [_ukQuoteUnits.join(!_tr.isCjk ? ', ' : '、')]),
                           style: const TextStyle(fontSize: 12, color: _blue)),
                     ],
                     for (final notice in [
                       if (!_market.hasHistory)
-                        historical ? '腾讯原始时间，未注明时区。' : '腾讯原始时间，未注明时区。行情可能延迟。',
+                        _tr(historical
+                            ? '腾讯原始时间，未注明时区。'
+                            : '腾讯原始时间，未注明时区。行情可能延迟。'),
                       if (_zeroVolumeReference(quote.time, volume))
-                        '当日成交量为零，价格和涨跌幅仅供参考。',
+                        _tr('当日成交量为零，价格和涨跌幅仅供参考。'),
                       _hkClosingReference,
                       _usCloseNotice(_intradayLine),
                       _distributionNotice,
                       if (_outsideQuoteRange(
                           _intradayLine.whereType<TencentMinutePoint>()))
-                        '部分分时价超出快照区间，已保留原始报价。',
+                        _tr('部分分时价超出快照区间，已保留原始报价。'),
                       if (_isUkStock) ...[
                         if (_otherUkPrices[_Feed.snapshot] case final other?)
-                          '同一时间和成交量下快照价格不同，保留首次报价 '
-                              '${_quotePrice(last)}，另报 ${_quotePrice(other)} ${quote.currency}。',
+                          _tr('同一时间和成交量下快照价格不同，保留首次报价 {0}，另报 {1} {2}。', [
+                            _quotePrice(last),
+                            _quotePrice(other),
+                            quote.currency
+                          ]),
                         _ukDayNotice,
                         _ukPriorNotice,
                         _ukMinuteNotice,
@@ -384,8 +384,9 @@ extension _QuoteSummary on _TencentStockChartPageState {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             _rangeValue(low),
-                            const Text('日内区间',
-                                style: TextStyle(color: _muted, fontSize: 12)),
+                            Text(_tr('日内区间'),
+                                style: const TextStyle(
+                                    color: _muted, fontSize: 12)),
                             _rangeValue(high),
                           ]),
                       SizedBox(
@@ -443,13 +444,13 @@ extension _QuoteSummary on _TencentStockChartPageState {
                     }),
                     if (bounds != null && !reference) ...[
                       const SizedBox(height: 16),
-                      const Text('同一行情时间的成交量有差异，显示已收到的最小值和最大值。',
-                          style: TextStyle(fontSize: 12, color: _blue)),
+                      Text(_tr('同一行情时间的成交量有差异，显示已收到的最小值和最大值。'),
+                          style: const TextStyle(fontSize: 12, color: _blue)),
                     ],
                     if (!_market.hasHistory) ...[
                       const SizedBox(height: 24),
-                      const Text('腾讯仅返回单日报价，暂无分时走势和历史 K 线。',
-                          style: TextStyle(fontSize: 12, color: _muted)),
+                      Text(_tr('腾讯仅返回单日报价，暂无分时走势和历史 K 线。'),
+                          style: const TextStyle(fontSize: 12, color: _muted)),
                     ],
                   ],
                 )),

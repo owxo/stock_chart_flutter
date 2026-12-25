@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:stock_chart_flutter/stock_chart_flutter.dart';
 
+import 'example_language.dart';
 import 'quote_fundamentals.dart';
 import 'symbol_location_stub.dart'
     if (dart.library.js_interop) 'symbol_location_web.dart';
@@ -9,19 +10,38 @@ import 'symbol_location_stub.dart'
 void main() {
   final params = Uri.base.queryParameters;
   runApp(ExampleApp(
+      locale: parseExampleLocale(params['locale']),
       embedded: params['embedded'] == '1',
       showQuoteHeader:
           const {'1', 'true'}.contains(params['showQuoteHeader'])));
+}
+
+/// Accept both web language tags and Flutter-style locale names.
+Locale? parseExampleLocale(String? tag) {
+  if (tag == null) return null;
+  final match =
+      RegExp(r'^([a-z]{2,3})(?:[-_]([a-z]{4}))?(?:[-_]([a-z]{2}|[0-9]{3}))?$')
+          .firstMatch(tag.trim().toLowerCase());
+  if (match == null) return null;
+  final script = match[2];
+  return Locale.fromSubtags(
+    languageCode: match[1]!,
+    scriptCode:
+        script == null ? null : script[0].toUpperCase() + script.substring(1),
+    countryCode: match[3]?.toUpperCase(),
+  );
 }
 
 class ExampleApp extends StatefulWidget {
   const ExampleApp(
       {super.key,
       this.initialSymbol,
+      this.locale,
       this.embedded = false,
       this.showQuoteHeader = false});
 
   final String? initialSymbol;
+  final Locale? locale;
   final bool embedded;
   final bool showQuoteHeader;
 
@@ -32,7 +52,7 @@ class ExampleApp extends StatefulWidget {
 class _ExampleAppState extends State<ExampleApp> {
   final TextEditingController _symbolController = TextEditingController();
   String _symbol = '';
-  String? _symbolError;
+  bool _invalidSymbol = false;
   int _refreshToken = 0;
 
   @override
@@ -54,17 +74,15 @@ class _ExampleAppState extends State<ExampleApp> {
       _applySymbol();
       _refreshToken++;
     });
-    if (_symbol.isEmpty && _symbolError == null) replaceSymbol('');
+    if (_symbol.isEmpty && !_invalidSymbol) replaceSymbol('');
   }
 
   void _applySymbol() {
     final input = _symbolController.text.trim();
     final symbol = TencentStockChartPage.normalizeSymbol(input);
     _symbol = symbol;
-    _symbolError = symbol.isEmpty && input.isNotEmpty
-        ? '请输入有效代码，如 600519 或 hk00700'
-        : null;
-    if (_symbolError == null) {
+    _invalidSymbol = symbol.isEmpty && input.isNotEmpty;
+    if (!_invalidSymbol) {
       _symbolController.value = TextEditingValue(
         text: symbol,
         selection: TextSelection.collapsed(offset: symbol.length),
@@ -75,7 +93,7 @@ class _ExampleAppState extends State<ExampleApp> {
   void _clearSymbol() {
     setState(() {
       _symbol = '';
-      _symbolError = null;
+      _invalidSymbol = false;
       _symbolController.clear();
     });
     replaceSymbol('');
@@ -85,11 +103,14 @@ class _ExampleAppState extends State<ExampleApp> {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
+      builder: (_, child) => Directionality(
+          textDirection: ExampleLanguage.of(widget.locale).chart.direction,
+          child: child!),
       theme: ThemeData(
         useMaterial3: true,
         // The manifest font is ready before the first frame, including
         // common Chinese characters in names returned by the quote feed.
-        fontFamilyFallback: kIsWeb ? const ['ChartChinese'] : null,
+        fontFamilyFallback: kIsWeb ? exampleFonts : null,
         scaffoldBackgroundColor: const Color(0xFFF7F9FC),
         colorScheme: ColorScheme.fromSeed(
           seedColor: const Color(0xFF1F6FFF),
@@ -103,6 +124,7 @@ class _ExampleAppState extends State<ExampleApp> {
                   alignment: Alignment.topCenter,
                   child: TencentStockChartPage.embedded(
                     symbol: _symbol,
+                    locale: widget.locale,
                     showQuoteHeader: widget.showQuoteHeader,
                     loadQuoteFundamentals: fetchQuoteFundamentals,
                     onSymbolLoaded: replaceSymbol,
@@ -120,18 +142,20 @@ class _ExampleAppState extends State<ExampleApp> {
         child: Column(
           children: [
             _SymbolInputBar(
+              tr: ExampleLanguage.of(widget.locale),
               controller: _symbolController,
               activeSymbol: _symbol,
-              errorText: _symbolError,
-              onChanged: _symbolError == null
-                  ? null
-                  : (_) => setState(() => _symbolError = null),
+              invalid: _invalidSymbol,
+              onChanged: _invalidSymbol
+                  ? (_) => setState(() => _invalidSymbol = false)
+                  : null,
               onLoad: _loadSymbol,
               onClear: _clearSymbol,
             ),
             Expanded(
               child: TencentStockChartPage(
                 symbol: _symbol,
+                locale: widget.locale,
                 showQuoteHeader: widget.showQuoteHeader,
                 loadQuoteFundamentals: fetchQuoteFundamentals,
                 onSymbolLoaded: replaceSymbol,
@@ -148,17 +172,19 @@ class _ExampleAppState extends State<ExampleApp> {
 
 class _SymbolInputBar extends StatelessWidget {
   const _SymbolInputBar({
+    required this.tr,
     required this.controller,
     required this.activeSymbol,
-    required this.errorText,
+    required this.invalid,
     required this.onChanged,
     required this.onLoad,
     required this.onClear,
   });
 
+  final ExampleLanguage tr;
   final TextEditingController controller;
   final String activeSymbol;
-  final String? errorText;
+  final bool invalid;
   final ValueChanged<String>? onChanged;
   final VoidCallback onLoad;
   final VoidCallback onClear;
@@ -167,7 +193,7 @@ class _SymbolInputBar extends StatelessWidget {
     FocusScope.of(context).unfocus();
     final symbol = await showDialog<String>(
       context: context,
-      builder: (_) => const _MarketExamples(),
+      builder: (_) => _MarketExamples(tr),
     );
     if (symbol == null || !context.mounted) return;
     controller.text = symbol;
@@ -185,8 +211,7 @@ class _SymbolInputBar extends StatelessWidget {
   Widget _buildBar(BuildContext context, String input) {
     final pending = activeSymbol.isNotEmpty &&
         TencentStockChartPage.normalizeSymbol(input) != activeSymbol;
-    final canClear =
-        activeSymbol.isNotEmpty || errorText != null || input.isNotEmpty;
+    final canClear = activeSymbol.isNotEmpty || invalid || input.isNotEmpty;
     return Container(
       color: Colors.white,
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
@@ -198,17 +223,18 @@ class _SymbolInputBar extends StatelessWidget {
             style: TextButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 6),
             ),
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('市场'),
-                Icon(Icons.expand_more_rounded, size: 20),
+                Text(tr('市场')),
+                const Icon(Icons.expand_more_rounded, size: 20),
               ],
             ),
           ),
           const SizedBox(width: 4),
           Expanded(
             child: TextField(
+              textDirection: TextDirection.ltr,
               controller: controller,
               textInputAction: TextInputAction.search,
               autocorrect: false,
@@ -226,7 +252,7 @@ class _SymbolInputBar extends StatelessWidget {
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
-                            '当前行情 $activeSymbol',
+                            '${tr('当前行情')} $activeSymbol',
                             style: TextStyle(
                               color: Theme.of(context).colorScheme.primary,
                               fontWeight: FontWeight.w600,
@@ -235,9 +261,9 @@ class _SymbolInputBar extends StatelessWidget {
                         ),
                       )
                     : null,
-                hintText: '股票代码',
-                errorText: errorText,
-                errorMaxLines: 2,
+                hintText: tr('股票代码'),
+                errorText: invalid ? tr('请输入有效代码，如 600519 或 hk00700') : null,
+                errorMaxLines: tr.chart.isCjk ? 2 : 4,
                 border: const OutlineInputBorder(
                   borderRadius: BorderRadius.all(Radius.circular(6)),
                 ),
@@ -246,7 +272,7 @@ class _SymbolInputBar extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           IconButton.filled(
-            tooltip: '加载行情',
+            tooltip: tr('加载行情'),
             onPressed: () {
               FocusScope.of(context).unfocus();
               onLoad();
@@ -255,7 +281,7 @@ class _SymbolInputBar extends StatelessWidget {
           ),
           const SizedBox(width: 4),
           IconButton(
-            tooltip: '清空代码',
+            tooltip: tr('清空代码'),
             onPressed: canClear ? onClear : null,
             icon: const Icon(Icons.close_rounded),
           ),
@@ -266,7 +292,9 @@ class _SymbolInputBar extends StatelessWidget {
 }
 
 class _MarketExamples extends StatelessWidget {
-  const _MarketExamples();
+  const _MarketExamples(this.tr);
+
+  final ExampleLanguage tr;
 
   static const _examples = [
     ('沪市', '贵州茅台', 'sh600519'),
@@ -307,9 +335,10 @@ class _MarketExamples extends StatelessWidget {
       titlePadding: const EdgeInsets.fromLTRB(18, 8, 8, 0),
       title: Row(
         children: [
-          const Expanded(child: Text('市场示例', style: TextStyle(fontSize: 18))),
+          Expanded(
+              child: Text(tr('市场示例'), style: const TextStyle(fontSize: 18))),
           IconButton(
-            tooltip: '关闭',
+            tooltip: tr('关闭'),
             onPressed: () => Navigator.pop(context),
             icon: const Icon(Icons.close_rounded),
           ),
@@ -322,7 +351,7 @@ class _MarketExamples extends StatelessWidget {
           child: SizedBox(
             width: 300,
             child: Text(
-              '点选示例查看行情。沪深北可直接输入六位代码，其他市场请带前缀。美股也可简写为 usAAPL。',
+              tr(ExampleLanguage.instructions),
               style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
             ),
           ),
@@ -338,8 +367,12 @@ class _MarketExamples extends StatelessWidget {
                 children: [
                   SizedBox(
                     width: 58,
-                    child:
-                        Text(market, style: TextStyle(color: colors.primary)),
+                    child: FittedBox(
+                      alignment: Alignment.centerLeft,
+                      fit: BoxFit.scaleDown,
+                      child: Text(tr(market),
+                          style: TextStyle(color: colors.primary)),
+                    ),
                   ),
                   Expanded(child: Text(name)),
                   Text(symbol,

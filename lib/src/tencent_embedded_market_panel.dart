@@ -35,6 +35,7 @@ extension _EmbeddedMarketPanel on _TencentStockChartPageState {
       if (snapshot != null && snapshot.symbol == _symbol && height >= 155) {
         return _HongKongBook(
             key: ValueKey((_symbol, snapshot.source, snapshot.isSample)),
+            tr: _tr,
             snapshot: snapshot,
             height: height,
             regular: regular);
@@ -58,7 +59,7 @@ extension _EmbeddedMarketPanel on _TencentStockChartPageState {
     final available = bodyHeight - previewHeight;
     final bookTab = us ? '明细' : '五档';
     final best = (expanded || us) && depth && bodyHeight >= 90
-        ? book.where((row) => row.label == '卖1' || row.label == '买1').toList()
+        ? book.where((row) => row.level == 1).toList()
         : const <_OrderLevelRow>[];
     final tape = _tradeDetailsBatch;
     final showTape = !bond &&
@@ -89,7 +90,7 @@ extension _EmbeddedMarketPanel on _TencentStockChartPageState {
             child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
-                  name,
+                  _tr(name),
                   style: TextStyle(
                     color: active ? const Color(0xFFF93C31) : _marketLabel,
                     fontWeight: active ? FontWeight.w600 : FontWeight.normal,
@@ -116,9 +117,9 @@ extension _EmbeddedMarketPanel on _TencentStockChartPageState {
         if (depth && _hasNewTrades && bodyHeight >= 90)
           InkWell(
               onTap: _jumpToLatestTrades,
-              child: const Center(
-                  child: Text('回到最新',
-                      style: TextStyle(fontSize: 12, color: _bidRed)))),
+              child: Center(
+                  child: Text(_tr('回到最新'),
+                      style: const TextStyle(fontSize: 12, color: _bidRed)))),
         Expanded(
             child: depth
                 ? details ?? _usPrints(trades, referencePrice, widePrice)
@@ -139,8 +140,7 @@ extension _EmbeddedMarketPanel on _TencentStockChartPageState {
             padding: EdgeInsets.zero,
             children: [
               if (depth && book.isEmpty)
-                SizedBox(
-                    height: available, child: _buildPanelEmpty('暂无$bookTab数据'))
+                SizedBox(height: available, child: _buildPanelEmpty('暂无五档数据'))
               else if (depth)
                 ..._depthRows(
                     book,
@@ -165,7 +165,7 @@ extension _EmbeddedMarketPanel on _TencentStockChartPageState {
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Expanded(
                 child: Tooltip(
-              message: expanded ? '收起成交明细' : '展开成交明细',
+              message: _tr(expanded ? '收起成交明细' : '展开成交明细'),
               child: InkWell(
                 onTap: _toggleTradeDetails,
                 child: Container(
@@ -178,9 +178,9 @@ extension _EmbeddedMarketPanel on _TencentStockChartPageState {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Text('明细',
-                              style:
-                                  TextStyle(fontSize: 13, color: _marketLabel)),
+                          Text(_tr('明细'),
+                              style: const TextStyle(
+                                  fontSize: 13, color: _marketLabel)),
                           const SizedBox(width: 2),
                           Icon(
                               expanded
@@ -197,11 +197,11 @@ extension _EmbeddedMarketPanel on _TencentStockChartPageState {
               Expanded(
                   child: InkWell(
                       onTap: _jumpToLatestTrades,
-                      child: const Center(
+                      child: Center(
                           child: FittedBox(
                               fit: BoxFit.scaleDown,
-                              child: Text('回到最新',
-                                  style: TextStyle(
+                              child: Text(_tr('回到最新'),
+                                  style: const TextStyle(
                                       fontSize: 11, color: _bidRed)))))),
           ]),
         ),
@@ -235,7 +235,7 @@ extension _EmbeddedMarketPanel on _TencentStockChartPageState {
       itemBuilder: (_, i) => i < trades.length
           ? _embeddedTrade(trades[i], reference, wide)
           : TextButton(
-              onPressed: _toggleTradeDetails, child: const Text('加载更多')),
+              onPressed: _toggleTradeDetails, child: Text(_tr('加载更多'))),
     );
   }
 
@@ -253,7 +253,7 @@ extension _EmbeddedMarketPanel on _TencentStockChartPageState {
           point.value.toStringAsFixed(max(_priceDecimals, point.priceDecimals));
       final amount = point.volume;
       final size = point.isReference
-          ? '参考'
+          ? _tr('参考')
           : amount == null || point.volumeRevised
               ? '—'
               : _formatPanelVolume(amount);
@@ -298,7 +298,7 @@ extension _EmbeddedMarketPanel on _TencentStockChartPageState {
       final onlyActive = height >= 64 && (choice?.active ?? quiet);
       void toggle() => choose(expanded: !expanded);
       final levels = canToggle && expanded && book.length > 2
-          ? book.where((r) => r.label == '卖1' || r.label == '买1').toList()
+          ? book.where((r) => r.level == 1).toList()
           : book;
       final rows = _depthRows(
           levels, book, reference, wide, expanded && canToggle ? 22 : 30,
@@ -314,7 +314,7 @@ extension _EmbeddedMarketPanel on _TencentStockChartPageState {
                       child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Text(text,
+                      Text(_tr(text),
                           style: const TextStyle(
                               fontSize: 13, color: _marketLabel)),
                       if (button)
@@ -367,7 +367,7 @@ extension _EmbeddedMarketPanel on _TencentStockChartPageState {
                 child: Center(
                     child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(positive ? '有量' : '全部',
+                  child: Text(_tr(positive ? '有量' : '全部'),
                       style: TextStyle(
                         fontSize: 11,
                         color: selected ? _balanceRed : _marketLabel,
@@ -393,7 +393,7 @@ extension _EmbeddedMarketPanel on _TencentStockChartPageState {
                     filter(false),
                   ])),
         if (height >= 90)
-          _quoteLine('时间', '价格', '量(股)',
+          _quoteLine(_tr('时间'), _tr('价格'), _tr('量(股)'),
               wide: wide,
               height: 20,
               priceColor: _marketLabel,
@@ -420,7 +420,7 @@ extension _EmbeddedMarketPanel on _TencentStockChartPageState {
     double peak = 0, bids = 0, asks = 0;
     for (final level in book) {
       peak = max(peak, level.volume);
-      if (level.label.startsWith('买')) {
+      if (level.isBid) {
         bids += level.volume;
       } else {
         asks += level.volume;
@@ -447,17 +447,20 @@ extension _EmbeddedMarketPanel on _TencentStockChartPageState {
           ),
         ]));
     final rows = <Widget>[
-      if (totals) sum('五档卖量', asks, _askGreen),
+      if (totals) sum(_tr('五档卖量'), asks, _askGreen),
     ];
     for (final (index, level) in visible.indexed) {
-      final bid = level.label.startsWith('买');
-      if (bid && index > 0 && visible[index - 1].label.startsWith('卖')) {
+      final bid = level.isBid;
+      if (bid && index > 0 && !visible[index - 1].isBid) {
         rows.add(SizedBox(
             height: separatorHeight,
             child: Center(
               child: Semantics(
-                label:
-                    '委买 ${_formatPanelVolume(bids)}$_tradeUnit，委卖 ${_formatPanelVolume(asks)}$_tradeUnit',
+                label: _tr('委买 {0}{1}，委卖 {2}{1}', [
+                  _formatPanelVolume(bids),
+                  _tr(_tradeUnit),
+                  _formatPanelVolume(asks)
+                ]),
                 child: Container(
                   height: 2,
                   color: bids + asks > 0 ? _askGreen : const Color(0xFFEAEAEA),
@@ -472,7 +475,7 @@ extension _EmbeddedMarketPanel on _TencentStockChartPageState {
             )));
       }
       rows.add(_quoteLine(
-        level.label,
+        level.label(_tr),
         level.priceText,
         _formatPanelVolume(level.volume),
         wide: wide,
@@ -482,18 +485,20 @@ extension _EmbeddedMarketPanel on _TencentStockChartPageState {
         fraction: peak > 0 ? level.volume / peak : 0,
       ));
     }
-    if (totals) rows.add(sum('五档买量', bids, _balanceRed));
+    if (totals) rows.add(sum(_tr('五档买量'), bids, _balanceRed));
     return rows;
   }
 
   Widget _embeddedTrade(TencentTrade trade, double? close, bool wide) {
     final volume =
-        trade.isBelowOneLot ? '<1手' : _formatPanelVolume(trade.volume);
+        trade.isBelowOneLot ? _tr('<1手') : _formatPanelVolume(trade.volume);
     final (direction, color) = _tradeStyle(trade.side);
-    final unit = trade.isBelowOneLot ? '' : _tradeUnit;
-    final price = trade.hasPrice ? trade.priceText : '报价精度不足';
+    final quantity = trade.isBelowOneLot
+        ? volume
+        : _tr(_lotReadout ? '{0}手' : '{0}股', [volume]);
+    final price = trade.hasPrice ? trade.priceText : _tr('报价精度不足');
     return Tooltip(
-      message: '${trade.time}  $price  $direction  $volume$unit',
+      message: '${trade.time}  $price  ${_tr(direction)}  $quantity',
       triggerMode: TooltipTriggerMode.tap,
       child: _quoteLine(
         trade.time.substring(0, 5),
@@ -593,9 +598,11 @@ Color _quoteInk(double price, double? close) =>
 class _HongKongBook extends StatefulWidget {
   const _HongKongBook(
       {super.key,
+      required this.tr,
       required this.snapshot,
       required this.height,
       required this.regular});
+  final ChartStrings tr;
   final HongKongDepth snapshot;
   final double height;
   final Widget Function(double height) regular;
@@ -604,6 +611,7 @@ class _HongKongBook extends StatefulWidget {
 }
 
 class _HongKongBookState extends State<_HongKongBook> {
+  ChartStrings get _tr => widget.tr;
   late HongKongDepth book = widget.snapshot;
   late bool showBook = !book.isSample;
   bool stats = false, details = false;
@@ -667,14 +675,20 @@ class _HongKongBookState extends State<_HongKongBook> {
   void _info() {
     final sample = book.isSample;
     final date = _time(book.receivedAt, seconds: !sample);
+    final received = _tr(sample ? '采集时间　{0}（香港时间）' : '接收时间　{0}（香港时间）', [date]);
+    final quoted = book.quoteTime == null
+        ? _tr('未提供盘口报价时间')
+        : _tr('报价时间　{0}（香港时间）', [_time(book.quoteTime!, seconds: true)]);
+    final source = _tr(sample
+        ? '这是 iPhone 12 上的手工记录，仅供界面对照。万股缩写沿用原图显示精度。样本明细只含截图中的可见行，同一分钟可有多条记录，零量保留原样。'
+        : '盘口由宿主提供，请按其行情权限和时戳判断数据时效。');
     _statInfo(
         context,
+        _tr,
         '${book.source} · ${book.symbol}',
-        '${sample ? "采集" : "接收"}时间　$date（香港时间）\n'
-            '${book.quoteTime == null ? "未提供盘口报价时间" : "报价时间　${_time(book.quoteTime!, seconds: true)}（香港时间）"}\n\n'
-            '每侧十个价位，数量单位为股。'
-            '${sample ? "这是 iPhone 12 上的手工记录，仅供界面对照。万股缩写沿用原图显示精度。样本明细只含截图中的可见行，同一分钟可有多条记录，零量保留原样。" : "盘口由宿主提供，请按其行情权限和时戳判断数据时效。"}'
-            '\n\n左图仍使用腾讯分时数据，两侧采集时间与统计口径可能不同。');
+        '$received\n$quoted\n\n'
+            '${_tr('每侧十个价位，数量单位为股。')}$source\n\n'
+            '${_tr('左图仍使用腾讯分时数据，两侧采集时间与统计口径可能不同。')}');
   }
 
   Widget _stamp() {
@@ -691,15 +705,21 @@ class _HongKongBookState extends State<_HongKongBook> {
                 Column(mainAxisAlignment: MainAxisAlignment.center, children: [
               Expanded(
                   child: _label(
-                      sample
-                          ? '${book.source}样本 · 非实时'
-                          : '${book.source} · ${book.quoteTime == null ? "接收" : "报价"}时间',
+                      _tr(
+                          sample
+                              ? '{0}样本 · 非实时'
+                              : book.quoteTime == null
+                                  ? '{0} · 接收时间'
+                                  : '{0} · 报价时间',
+                          [book.source]),
                       size: 10,
                       color: sample ? const Color(0xFF965314) : _marketLabel,
                       bold: true)),
               Expanded(
                   child: _label(
-                      '${_time(instant, seconds: !sample)}${sample ? " 采集" : ""}',
+                      sample
+                          ? _tr('{0} 采集', [_time(instant)])
+                          : _time(instant, seconds: true),
                       size: 10)),
             ])));
   }
@@ -741,7 +761,7 @@ class _HongKongBookState extends State<_HongKongBook> {
     final row = max(13.0, (height - 3) / (2 * count));
     Widget level(int i, bool buy) {
       final item = (buy ? book.bids : book.asks)[i];
-      final name = '${buy ? "买" : "卖"}${i + 1}';
+      final name = _tr(buy ? '买{0}' : '卖{0}', [i + 1]);
       return InkWell(
           onTap: book.sampleRows.isEmpty
               ? null
@@ -762,17 +782,17 @@ class _HongKongBookState extends State<_HongKongBook> {
     final sample = book.isSample;
     final hasRows = book.sampleRows.isNotEmpty;
     final hasStats = book.tradeBands.isNotEmpty;
-    Widget tab(String title, bool selected) => Expanded(
-            child: _button(title, () {
+    Widget tab(bool showStats) => Expanded(
+            child: _button(_tr(showStats ? '成交' : '十档'), () {
           setState(() {
-            stats = title == '成交';
+            stats = showStats;
             details = false;
           });
-        }, selected: selected));
+        }, selected: stats == showStats));
     if (!showBook) {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Expanded(child: widget.regular(available)),
-        _button(sample ? '查看十档样本' : '返回十档盘口',
+        _button(_tr(sample ? '查看十档样本' : '返回十档盘口'),
             () => setState(() => showBook = true)),
       ]);
     }
@@ -787,20 +807,21 @@ class _HongKongBookState extends State<_HongKongBook> {
         ? ListView(
             primary: false,
             padding: EdgeInsets.zero,
-            children: [_providedStats(book, height, summaryOnly: details)])
+            children: [_providedStats(_tr, book, height, summaryOnly: details)])
         : _levels(height);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _stamp(),
       if (hasStats)
-        Row(children: [tab('十档', !stats), tab('成交', stats)])
+        Row(children: [tab(false), tab(true)])
       else
-        SizedBox(height: 23, child: Center(child: _label('十档（股）', bold: true))),
+        SizedBox(
+            height: 23, child: Center(child: _label(_tr('十档（股）'), bold: true))),
       if (!details)
         Expanded(child: body(content))
       else if (content >= 102)
         SizedBox(height: stats ? 80 : 45, child: body(stats ? 80 : 45)),
       if (hasRows) ...[
-        _button(details ? '样本明细 ▾' : '样本明细 ▴',
+        _button(_tr(details ? '样本明细 ▾' : '样本明细 ▴'),
             () => setState(() => details = !details),
             height: 22),
         if (details)
@@ -815,7 +836,7 @@ class _HongKongBookState extends State<_HongKongBook> {
           record(0),
       ],
       _button(
-          sample ? '退出样本' : '查看分时明细',
+          _tr(sample ? '退出样本' : '查看分时明细'),
           () => setState(() {
                 showBook = false;
                 details = false;

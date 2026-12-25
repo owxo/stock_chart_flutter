@@ -139,7 +139,7 @@ extension _EmbeddedCandlePrice on _CandlestickPainter {
       child: Semantics(
         button: true,
         enabled: enabled,
-        label: tool.label,
+        label: strings(tool.label),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           // A tap on a disabled icon must not select a candle underneath.

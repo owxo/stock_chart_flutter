@@ -40,22 +40,27 @@ Color _quoteTint(double difference) => difference == 0
         : const Color(0xff009900);
 
 Widget _reading(String name, String value, {Color color = _ink}) => Expanded(
-      child: Row(children: [
-        FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(name,
-                style: const TextStyle(fontSize: 13.5, color: _label))),
-        const SizedBox(width: 3),
-        Expanded(
-          child: FittedBox(
-            alignment: Alignment.centerRight,
-            fit: BoxFit.scaleDown,
-            child: RichText(
-                text: TextSpan(
-                    text: value, style: _figure.copyWith(color: color))),
-          ),
-        ),
-      ]),
+      child: LayoutBuilder(
+          builder: (context, bounds) => Row(children: [
+                ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: bounds.maxWidth * .5),
+                    child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(name,
+                            style: const TextStyle(
+                                fontSize: 13.5, color: _label)))),
+                const SizedBox(width: 3),
+                Expanded(
+                  child: FittedBox(
+                    alignment: Alignment.centerRight,
+                    fit: BoxFit.scaleDown,
+                    child: RichText(
+                        text: TextSpan(
+                            text: value,
+                            style: _figure.copyWith(color: color))),
+                  ),
+                ),
+              ])),
     );
 
 Widget _summary(
@@ -91,7 +96,8 @@ Widget _summary(
 }
 
 class _Header extends StatefulWidget {
-  const _Header(this.quote, {required this.showQuoteHeader});
+  const _Header(this.quote, {required this.tr, required this.showQuoteHeader});
+  final ExampleLanguage tr;
   final bool showQuoteHeader;
   final FuturesQuote quote;
   @override
@@ -102,32 +108,39 @@ class _HeaderState extends State<_Header> {
   bool expanded = false;
   @override
   Widget build(BuildContext context) {
+    final tr = widget.tr;
     final quote = widget.quote;
     final format = quote.instrument.format;
     final delta = quote.last - quote.previousSettlement;
     final sign = delta > 0 ? '+' : '';
     Color tint(double? price) => _direction(
         (price ?? quote.previousSettlement) - quote.previousSettlement);
-    Widget price(String title, String key) {
+    Widget price(String label, String key) {
+      final title = tr(label);
       final p = quote.field(key);
       if (p == null || p <= 0) return _reading(title, '--');
       return _reading(title, format(p),
           color: _quoteTint(p - quote.previousSettlement));
     }
 
-    Widget detail(String title, String key) {
+    Widget detail(String label, String key) {
+      final title = tr(label);
       final price = quote.field(key);
       if (price == null || price <= 0) return _field(title, '--');
       return _field(title, format(price),
           color: key == 'qrspj' ? _ink : tint(price));
     }
 
-    Widget count(String name, String key) {
+    Widget count(String label, String key) {
+      final name = tr(label);
       final n = quote.count(key);
       if (n == null) return _reading(name, '--');
+      final compact = tr.chart.compactThousands(n.abs());
+      if (compact != null) return _reading(name, n < 0 ? '-$compact' : compact);
       if (n.abs() < 100000) return _reading(name, '$n');
       final wan = n / 10000;
-      return _reading(name, '${wan.toStringAsFixed(wan.abs() < 100 ? 2 : 1)}万');
+      return _reading(
+          name, '${wan.toStringAsFixed(wan.abs() < 100 ? 2 : 1)}${tr('万')}');
     }
 
     final high = quote.field('h'), low = quote.field('l');
@@ -135,11 +148,12 @@ class _HeaderState extends State<_Header> {
         ? '${((high - low) * 100 / quote.previousSettlement).toStringAsFixed(2)}%'
         : '--';
     Widget depth(bool bid, int level) {
-      final title = '${bid ? "买" : "卖"}$level';
+      final title = tr(bid ? '买{0}' : '卖{0}', [level]);
       final book = quote.depth(bid, level);
       if (book == null) return _field(title, '--');
       return _field(title, format(book.$1),
-          suffix: '${book.$2}手', color: tint(book.$1));
+          suffix: '${book.$2}${tr.chart.unitSuffix(_contractUnit(tr))}',
+          color: tint(book.$1));
     }
 
     Widget level(int i) => Row(children: [
@@ -151,7 +165,7 @@ class _HeaderState extends State<_Header> {
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           _note(
-              '东方财富快照 · ${stamp(quote.time, 19)} 北京时间 · ${quote.instrument.unit} · 可能延迟'),
+              '${tr('东方财富快照')} · ${stamp(quote.time, 19)} ${tr('北京时间')} · ${tr(quote.instrument.unit)} · ${tr('可能延迟')}'),
           if (widget.showQuoteHeader) ...[
             _summary(
               format(quote.last),
@@ -160,7 +174,7 @@ class _HeaderState extends State<_Header> {
               [
                 [price('高', 'h'), price('低', 'l'), price('开', 'o')],
                 [
-                  _reading('振幅', amplitude),
+                  _reading(tr('振幅'), amplitude),
                   price('昨结', 'zjsj'),
                   price('今结', 'jjsj')
                 ],
@@ -172,7 +186,7 @@ class _HeaderState extends State<_Header> {
           Semantics(
               button: true,
               expanded: expanded,
-              label: '展开盘口详情',
+              label: tr('展开盘口详情'),
               child: InkWell(
                   onTap: () => setState(() => expanded = !expanded),
                   child: Row(children: [
@@ -192,10 +206,13 @@ class _HeaderState extends State<_Header> {
               Expanded(child: detail('跌停', 'dt')),
               Expanded(child: detail('昨收', 'qrspj'))
             ]),
-            _note('涨跌按昨结计算 · 仅展示当前快照提供的有效档位'),
+            _note(tr('涨跌按昨结计算 · 仅展示当前快照提供的有效档位')),
             if (widget.showQuoteHeader)
-              _note(
-                  '成交量 ${quote.count("vol") ?? "--"}手 · 持仓 ${quote.count("ccl") ?? "--"}手 · 日增 ${quote.count("rz") ?? "--"}手'),
+              _note(tr('成交量 {0}手 · 持仓 {1}手 · 日增 {2}手', [
+                quote.count('vol') ?? '--',
+                quote.count('ccl') ?? '--',
+                quote.count('rz') ?? '--'
+              ])),
           ],
           const SizedBox(height: 4),
         ]));
@@ -206,15 +223,22 @@ class _HeaderState extends State<_Header> {
 /// only the extrema of the displayed minute samples, never session OHLC.
 class _QuoteSummary extends StatelessWidget {
   const _QuoteSummary(this.instrument, this.data,
-      {required this.showQuoteHeader});
+      {required this.tr, required this.showQuoteHeader});
+  final ExampleLanguage tr;
   final bool showQuoteHeader;
   final Instrument instrument;
   final List<MinutePrice> data;
   @override
   Widget build(BuildContext context) {
     final format = instrument.format;
-    final source = _note(
-        '新浪财经 · ${instrument.cfd ? "CFD" : "汇率"}分钟报价 ${stamp(data.last.time, 16)} 北京时间 · ${showQuoteHeader ? "" : "${instrument.unit} · "}可能延迟');
+    final quote = tr('{0}分钟报价 {1}',
+        [instrument.cfd ? 'CFD' : tr('汇率'), stamp(data.last.time, 16)]);
+    final source = _note([
+      tr('新浪财经'),
+      '$quote ${tr('北京时间')}',
+      if (!showQuoteHeader) tr(instrument.unit),
+      tr('可能延迟'),
+    ].join(' · '));
     if (!showQuoteHeader) return source;
 
     final first = data.first.price;
@@ -235,24 +259,27 @@ class _QuoteSummary extends StatelessWidget {
           color,
           [
             [
-              _reading('区间最高', format(high), color: _quoteTint(high - first)),
-              _reading('区间最低', format(low), color: _quoteTint(low - first)),
-              _reading('区间首价', format(first)),
+              _reading(tr('区间最高'), format(high),
+                  color: _quoteTint(high - first)),
+              _reading(tr('区间最低'), format(low), color: _quoteTint(low - first)),
+              _reading(tr('区间首价'), format(first)),
             ],
             [
-              _reading('较首价', '$sign${format(change)}', color: color),
-              _reading('样本', '${data.length}条'),
+              _reading(tr('较首价'), '$sign${format(change)}', color: color),
+              _reading(tr('样本'), tr('{0}条', [data.length])),
               Expanded(
                   child: FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: Text(instrument.unit,
+                      child: Text(tr(instrument.unit),
                           style:
                               const TextStyle(color: _label, fontSize: 13)))),
             ]
           ],
         ),
-        _note(
-            '报价区间 ${stamp(data.first.time, 16).substring(5)} 至 ${stamp(data.last.time, 16).substring(5)} · 涨跌按区间首价计算'),
+        _note(tr('报价区间 {0} 至 {1} · 涨跌按区间首价计算', [
+          stamp(data.first.time, 16).substring(5),
+          stamp(data.last.time, 16).substring(5)
+        ])),
       ]),
     );
   }

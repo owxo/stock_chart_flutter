@@ -58,6 +58,7 @@ class CandlestickChartWithPanes extends StockCandlestickChart {
   const CandlestickChartWithPanes({
     super.key,
     required super.data,
+    super.locale,
     required super.theme,
     required this.firstIndicator,
     required this.secondIndicator,
@@ -263,7 +264,7 @@ class CandlestickChartWithPanes extends StockCandlestickChart {
         macdTheme: macd ? theme : null,
         resetIndices: resetIndices,
       ),
-      // Use the theme's Chinese font fallback for the pending caption.
+      // Use the theme's font fallback for the pending caption.
       child: indicatorStatus != null && indicatorLabel != null
           ? Center(
               child: FittedBox(
@@ -346,9 +347,10 @@ class CandlestickChartWithPanes extends StockCandlestickChart {
         ));
   }
 
-  Widget _reading(String text, Color color) => Padding(
+  Widget _reading(String text, Color color, {TextDirection? direction}) =>
+      Padding(
         padding: const EdgeInsets.only(right: 6.25),
-        child: Text(text, style: _legendStyle(color)),
+        child: Text(text, textDirection: direction, style: _legendStyle(color)),
       );
 
   Widget _withAverageLegend(_CandlestickPainter price, VoidCallback toggle,
@@ -385,7 +387,8 @@ class CandlestickChartWithPanes extends StockCandlestickChart {
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
               child: Text(
-                '${price.showAllAverages ? '收起' : '显示'} MA${crowded.join('/')}',
+                _tr(price.showAllAverages ? '收起 MA{0}' : '显示 MA{0}',
+                    [crowded.join('/')]),
                 style: const TextStyle(fontSize: 12),
               ),
             ),
@@ -395,10 +398,11 @@ class CandlestickChartWithPanes extends StockCandlestickChart {
             Text(status,
                 style: TextStyle(fontSize: 11, color: theme.textColor)),
           if (embedded && indicatorStatus == null)
-            _tag(study == _MainStudy.none ? '主图' : study.label, onTap: open),
+            _tag(_tr(study == _MainStudy.none ? '主图' : study.label),
+                onTap: open),
           if (embedded && indicatorStatus == null && periodLabel != null)
             _reading(
-              periodLabel!,
+              minutePeriod == null ? _tr(periodLabel!) : periodLabel!,
               switch (periodLabel) {
                 '周线' || '月线' => const Color(0xFFFDAE1D),
                 _ => _legendInk,
@@ -425,7 +429,7 @@ class CandlestickChartWithPanes extends StockCandlestickChart {
               ],
           if (priceBasis case final basis?) ...[
             if (!embedded || indicatorStatus != null) const SizedBox(width: 14),
-            Text(basis,
+            Text(_tr(basis),
                 style: embedded
                     ? _legendStyle(_legendInk)
                     : TextStyle(fontSize: 11, color: theme.textColor)),
@@ -436,15 +440,23 @@ class CandlestickChartWithPanes extends StockCandlestickChart {
   }
 
   String _compactQuantity(double? value, {bool showUnit = true}) {
-    final unit = showUnit ? volumeUnit : '';
     if (value == null) return '—';
-    if (value >= 1e8) return '${(value / 1e8).toStringAsFixed(2)}亿$unit';
-    if (value >= 1e4) return '${(value / 1e4).toStringAsFixed(2)}万$unit';
+    final tr = _tr;
+    final unit = showUnit ? tr.unitSuffix(volumeUnit) : '';
+    if (tr.compactThousands(value) case final text?) {
+      return '${tr.ltrValue(text)}$unit';
+    }
+    if (value >= 1e8) {
+      return '${(value / 1e8).toStringAsFixed(2)}${tr('亿')}$unit';
+    }
+    if (value >= 1e4) {
+      return '${(value / 1e4).toStringAsFixed(2)}${tr('万')}$unit';
+    }
     final digits = value == value.truncateToDouble() ? 0 : 2;
     final number = value > 0 && value < 0.005
         ? value.toStringAsPrecision(3)
         : value.toStringAsFixed(digits);
-    return '$number$unit';
+    return '${tr.ltrValue(number)}$unit';
   }
 
   Widget _buildVolume(_CandlestickPainter price, VoidCallback? open) {
@@ -503,9 +515,11 @@ class CandlestickChartWithPanes extends StockCandlestickChart {
       final value = volume == volume.truncateToDouble()
           ? volume.toStringAsFixed(0)
           : volume.toString();
-      amount = volumeUnit.isEmpty ? value : '$value $volumeUnit';
+      amount = volumeUnit.isEmpty ? value : '$value ${_tr(volumeUnit)}';
     }
 
+    final label = _tr(volumeLabel);
+    final shortLabel = _tr(volumeLabel == '成交额' ? '额' : '量');
     final style = TextStyle(fontSize: 11, color: theme.textColor);
     final ratio =
         volume != null && volume > 0 && peak > 0 ? volume / peak : null;
@@ -521,6 +535,7 @@ class CandlestickChartWithPanes extends StockCandlestickChart {
         final percent = ratio * 100;
         share = percent < 0.0001 ? '<0.0001' : percent.toStringAsFixed(4);
       }
+      final shareLabel = share == null ? null : _tr('占可见峰值 {0}%', [share]);
       return _labeledPane(
         viewport,
         background: embedded ? theme.backgroundColor : const Color(0xFFF5F5F5),
@@ -531,25 +546,25 @@ class CandlestickChartWithPanes extends StockCandlestickChart {
             embedded ? const EdgeInsets.only(left: 4, top: 2) : EdgeInsets.zero,
         label: embedded
             ? Row(children: [
-                _tag(volumeLabel, onTap: open),
+                _tag(label, onTap: open),
                 Tooltip(
-                    message: '$volumeLabel  $amount$date',
-                    child: _reading(
-                        "${volumeLabel == '成交额' ? '额' : '量'}:${_compactQuantity(volume)}",
-                        _maColor(theme, 0))),
+                    message: '$label  $amount$date',
+                    child: _reading('$shortLabel:${_compactQuantity(volume)}',
+                        _maColor(theme, 0),
+                        direction: _tr.direction)),
                 if (averages != null)
                   for (final period in _VolumeAverages.periods)
                     _reading(
-                        "${period == 5 ? 'MA' : ''}$period:${_compactQuantity(averages.at(index, period))}",
+                        "${period == 5 ? 'MA' : ''}$period:${_compactQuantity(averages.at(index, period), showUnit: _tr.isCjk)}",
                         _maColor(theme, period == 5 ? 0 : 1)),
-                if (share != null)
-                  Text('占可见峰值 $share%', style: style)
+                if (shareLabel != null)
+                  Text(shareLabel, style: style)
                 else if (date.isNotEmpty)
                   Text(date, style: style),
               ])
             : Row(children: [
-                Text('$volumeLabel  $amount$date', style: style),
-                if (share != null) Text('  ·  占可见峰值 $share%', style: style),
+                Text('$label  $amount$date', style: style),
+                if (shareLabel != null) Text('  ·  $shareLabel', style: style),
               ]),
       );
     });

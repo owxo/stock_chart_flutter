@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'chart_strings.dart';
 import 'models/candle_data.dart';
 import 'stock_chart_theme.dart';
 
@@ -18,6 +19,7 @@ class StockCandlestickChart extends StatefulWidget {
   const StockCandlestickChart({
     super.key,
     required this.data,
+    this.locale,
     this.height = 320,
     this.theme = const StockChartTheme(),
     this.padding = const EdgeInsets.fromLTRB(12, 16, 52, 24),
@@ -30,6 +32,12 @@ class StockCandlestickChart extends StatefulWidget {
   });
 
   final List<CandleData> data;
+
+  /// Language for chart labels. Defaults to Simplified Chinese independently
+  /// of the host app's locale. Does not affect the candle data or selection.
+  final Locale? locale;
+  ChartStrings get _tr => ChartStrings.of(locale);
+
   final double height;
   final StockChartTheme theme;
   final EdgeInsets padding;
@@ -242,6 +250,7 @@ class _StockCandlestickChartState extends State<StockCandlestickChart> {
                 ? _studies
                 : null;
         final pricePainter = _CandlestickPainter(
+          strings: chart._tr,
           showAllAverages: _showAllAverages,
           fontFamilyFallback:
               DefaultTextStyle.of(context).style.fontFamilyFallback,
@@ -503,6 +512,7 @@ class _CandlestickViewport {
 
 class _CandlestickPainter extends CustomPainter {
   _CandlestickPainter({
+    required this.strings,
     required this.data,
     required this.chartTheme,
     required this.padding,
@@ -540,6 +550,7 @@ class _CandlestickPainter extends CustomPainter {
     }
   }
 
+  final ChartStrings strings;
   final List<CandleData> data;
   final StockChartTheme chartTheme;
   final EdgeInsets padding;
@@ -646,7 +657,7 @@ class _CandlestickPainter extends CustomPainter {
     var (minPrice, maxPrice, axisDecimals) = _candleRange;
     if (minPrice == double.infinity) {
       if (zeroIsMissing) {
-        _drawText(canvas, '本段价格精度不足',
+        _drawText(canvas, strings('本段价格精度不足'),
             Offset(chartRect.left + 6, chartRect.center.dy - 6),
             maxWidth: chartRect.width - 6);
         _drawCrosshair(canvas, frame, null);
@@ -910,11 +921,16 @@ class _CandlestickPainter extends CustomPainter {
     final note = closeNotes?.elementAtOrNull(index);
     String value(double price, [int? precision]) =>
         _missing(price) ? '—' : price.toStringAsFixed(precision ?? digits);
-    final ohlc = '${embedded ? '开 ' : 'O:'}${value(candle.open)} '
-        '${embedded ? '高 ' : 'H:'}${value(candle.high)} '
-        '${embedded ? '低 ' : 'L:'}${value(candle.low)} '
-        '${embedded ? '收 ' : 'C:'}${value(candle.close, closeDigits)}'
-        '${note == null || note.isEmpty ? '' : ' · $note'}';
+    final prices = strings(
+      embedded ? '开 {0} 高 {1} 低 {2} 收 {3}' : 'O:{0} H:{1} L:{2} C:{3}',
+      [
+        value(candle.open),
+        value(candle.high),
+        value(candle.low),
+        value(candle.close, closeDigits)
+      ],
+    );
+    final ohlc = note == null || note.isEmpty ? prices : '$prices · $note';
     if (!embedded) {
       _drawText(canvas, ohlc, Offset(chartRect.left, showFocusLabels ? 1 : 2),
           rowHeight: showFocusLabels ? chartRect.top - 2 : null,
@@ -950,7 +966,8 @@ class _CandlestickPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _CandlestickPainter oldDelegate) {
-    return oldDelegate.data != data ||
+    return oldDelegate.strings != strings ||
+        oldDelegate.data != data ||
         oldDelegate.embedded != embedded ||
         oldDelegate.wide != wide ||
         oldDelegate.periodLabel != periodLabel ||

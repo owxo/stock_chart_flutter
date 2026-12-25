@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stock_chart_flutter/stock_chart_flutter.dart';
+import 'package:stock_chart_flutter_example/example_language.dart';
 import 'package:stock_chart_flutter_example/phone_comparison.dart';
 import 'package:stock_chart_flutter_example/overseas_chart.dart';
 
@@ -45,6 +46,147 @@ void main() {
     expect(find.byType(BottomSheet), findsNothing);
     expect(tester.takeException(), isNull);
   }
+
+  testWidgets('The language row preserves the stock, chart state and period',
+      (tester) async {
+    await open(tester, const Size(390, 844), safeArea: true);
+    await tester.pumpWidget(const PhoneComparisonApp(showQuoteHeader: true));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TencentStockChartPage>(chart).locale, isNull);
+    await tester.tap(find.text('日K'));
+    await tester.pumpAndSettle();
+    final original = tester.state(chart);
+    final daily = tester.getRect(chart);
+    expect(daily.height, 635);
+    for (final (name, locale, tab, action) in [
+      ('English', const Locale('en'), 'Daily', 'Symbols'),
+      ('日本語', const Locale('ja'), '日足', '銘柄変更'),
+      ('한국어', const Locale('ko'), '일봉', '종목 변경'),
+      (
+        '繁體',
+        const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
+        '日K',
+        '切換品種'
+      ),
+      ('简体', null, '日K', '切换品种'),
+    ]) {
+      final button = find.text(name);
+      expect(tester.getTopLeft(button).dy, greaterThan(daily.bottom));
+      await tester.tap(button.hitTestable());
+      await tester.pumpAndSettle();
+      expect(tester.state(chart), same(original));
+      expect(tester.widget<TencentStockChartPage>(chart).locale, locale);
+      expect(tester.getRect(chart), daily);
+      expect(symbol(tester), 'sz000001');
+      expect(find.text(tab), findsWidgets);
+      expect(find.text(action), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('All languages can be chosen without resetting the chart',
+      (tester) async {
+    await open(tester, const Size(390, 844), safeArea: true);
+    await tester.tap(find.text('周K'));
+    await tester.pumpAndSettle();
+    final state = tester.state(chart);
+    final weeklyHeight = tester.getSize(chart).height;
+    final picker = find.byIcon(Icons.language_rounded);
+    expect(ExampleLanguage.values, hasLength(27));
+    expect(find.text('27').hitTestable(), findsOneWidget);
+    for (final language in ExampleLanguage.values.reversed) {
+      await tester.tap(picker);
+      await tester.pumpAndSettle();
+      final option = find.descendant(
+          of: find.byType(BottomSheet), matching: find.text(language.name));
+      await tester.tap(option.hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(tester.state(chart), same(state));
+      expect(tester.getSize(chart).height, weeklyHeight);
+      expect(
+          tester.widget<TencentStockChartPage>(chart).locale, language.locale);
+      expect(find.text(language.name).hitTestable(), findsOneWidget);
+      expect(find.text(language('周K')), findsWidgets);
+      expect(find.text(language('切换品种')), findsOneWidget);
+      expect(symbol(tester), 'sz000001');
+      expect(tester.takeException(), isNull);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('The last language is reachable on a short phone',
+      (tester) async {
+    await open(tester, const Size(320, 480));
+    final picker = find.byIcon(Icons.language_rounded);
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    final grid = find.byType(GridView);
+    await tester.drag(grid, const Offset(0, -420));
+    await tester.pumpAndSettle();
+    final last = ExampleLanguage.values.last;
+    final lastOption =
+        find.descendant(of: grid, matching: find.text(last.name));
+    await tester.tap(lastOption.hitTestable());
+    await tester.pumpAndSettle();
+    expect(tester.widget<TencentStockChartPage>(chart).locale, last.locale);
+    expect(find.text(last.name).hitTestable(), findsOneWidget);
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    await tester.drag(grid, const Offset(0, -420));
+    await tester.pumpAndSettle();
+    await tester.tap(
+        find.descendant(of: grid, matching: find.text('עברית')).hitTestable());
+    await tester.pumpAndSettle();
+    expect(
+        tester.widget<TencentStockChartPage>(chart).locale, const Locale('he'));
+    expect(find.text('עברית').hitTestable(), findsOneWidget);
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    expect(Directionality.of(tester.element(grid)), TextDirection.rtl);
+    await tester.tap(find.descendant(of: grid, matching: find.text('简体')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TencentStockChartPage>(chart).locale, isNull);
+    expect(find.text('分时'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('On short phones language stays reachable across feed changes',
+      (tester) async {
+    await open(tester, const Size(320, 480));
+    await tester.dragFrom(const Offset(15, 110), const Offset(0, -90));
+    await tester.pumpAndSettle();
+    final scrolled = tester.getTopLeft(chart);
+    expect(scrolled.dy, lessThan(0));
+    await tester.tap(find.text('日本語'));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(chart), scrolled);
+    await tester.tap(find.text('銘柄変更'));
+    await tester.pumpAndSettle();
+    final apple = find.descendant(
+        of: find.byType(BottomSheet), matching: find.text('usAAPL.OQ'));
+    await tester.ensureVisible(apple);
+    await tester.pumpAndSettle();
+    await tester.tap(apple);
+    await tester.pumpAndSettle();
+    expect(symbol(tester), 'usAAPL.OQ');
+    expect(find.text('日中足'), findsOneWidget);
+    await tester.tap(find.text('時間外').last);
+    await tester.pumpAndSettle();
+    expect(find.byType(OverseasChart), findsOneWidget);
+    expect(find.text('日中足'), findsOneWidget);
+    await tester.tap(find.text('한국어'));
+    await tester.pumpAndSettle();
+    expect(find.text('당일'), findsOneWidget);
+    await tester.tap(find.text('정규장').last);
+    await tester.pumpAndSettle();
+    expect(symbol(tester), 'usAAPL.OQ');
+    expect(find.text('당일'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('Phone quote parameter follows the symbol and each chart source',
       (tester) async {

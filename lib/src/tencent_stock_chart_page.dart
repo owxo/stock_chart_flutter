@@ -3,6 +3,7 @@ import 'dart:math' show max, min, pi, pow;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'chart_strings.dart';
 import 'hong_kong_depth.dart';
 import 'models/candle_data.dart';
 import 'models/line_point.dart';
@@ -48,6 +49,7 @@ class TencentStockChartPage extends StatefulWidget {
   const TencentStockChartPage({
     super.key,
     this.symbol = '',
+    this.locale,
     this.autoRefreshSeconds = 3,
     this.refreshToken = 0,
     this.onSymbolLoaded,
@@ -69,6 +71,7 @@ class TencentStockChartPage extends StatefulWidget {
   const TencentStockChartPage.embedded({
     super.key,
     this.symbol = '',
+    this.locale,
     this.autoRefreshSeconds = 3,
     this.refreshToken = 0,
     this.onSymbolLoaded,
@@ -85,6 +88,16 @@ class TencentStockChartPage extends StatefulWidget {
         _embedded = true;
 
   final bool _embedded;
+
+  /// Language for this chart's built-in labels, menus and messages.
+  ///
+  /// Defaults to Simplified Chinese regardless of the app locale.
+  /// Use zh-Hant, zh-TW, zh-HK or zh-MO for Traditional Chinese. Also
+  /// supports en, ja, ko, es, pt, it, fr, de, nl, ru, id, ms, vi, th, ar,
+  /// hi, tr, pl, he, sv, da, nb, fi, cs and el, including regional variants.
+  /// Norwegian (no) uses Bokmål (nb). Other languages use Simplified Chinese.
+  /// Updating this property keeps the current symbol, data and period.
+  final Locale? locale;
 
   /// Show the current quote above the period tabs. Tap it for more fields.
   /// Adds [StockQuoteHeader.heightWithSeparator] to the preferred height.
@@ -138,6 +151,8 @@ class TencentStockChartPage extends StatefulWidget {
 
 class _TencentStockChartPageState extends State<TencentStockChartPage>
     with TickerProviderStateMixin {
+  ChartStrings get _tr => ChartStrings.of(widget.locale);
+
   static const _chartTabs = [
     (feed: _Feed.minute, label: '分时'),
     (feed: _Feed.day, label: '日K'),
@@ -307,7 +322,8 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
   // Each period has its own freshness window, including while off screen.
   final _candleTimers = <_Feed, ({Timer timer, DateTime due})>{};
   final _quoteHistory = TencentQuoteHistory();
-  final _candleWarnings = <_Feed, String>{};
+  // Keep the source message until build so cached warnings follow the locale.
+  final _candleWarnings = <_Feed, ChartMessage>{};
   final _rechecked = <_Feed>{};
   Timer? _recheckTimer;
 
@@ -519,6 +535,7 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
     }
     final minute = feed == _Feed.minute ? _visibleIntraday.lastOrNull : null;
     return compareLiveQuote(
+      tr: _tr,
       symbol: _symbol,
       quote: quote,
       period: feed.name,
@@ -737,11 +754,11 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
     if (_overviewOpen) return null;
     final active = _visibleFeed;
     if (_slowTimers[active]?.isActive == false) {
-      return '${_tabs[_tabController.index].label}响应较慢，仍在加载';
+      return _tr('{0}响应较慢，仍在加载', [_tr(_tabs[_tabController.index].label)]);
     }
     if (active == _Feed.minute &&
         _slowTimers[_Feed.trades]?.isActive == false) {
-      return '成交明细响应较慢，仍在加载';
+      return _tr('成交明细响应较慢，仍在加载');
     }
     return null;
   }
@@ -866,7 +883,8 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
       if (!identical(candles, response) && _usesStockMinute && last != null) {
         // A valid but older reply must not obscure independently verified
         // split information or advertise a failed network request.
-        _candleWarnings[period] = '行情回退，保留 ${_dateLabel(last.time)} 的数据';
+        final date = _dateLabel(last.time);
+        _candleWarnings[period] = ChartMessage('行情回退，保留 {0} 的数据', [date]);
       } else if (!identical(candles, response)) {
         final stamp = last is TencentCandle ? last.quoteTime : null;
         if (stamp == null || !_domesticOrHongKong) {
@@ -874,7 +892,8 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
           return;
         }
         final clock = stamp.toIso8601String().substring(11, 19);
-        _candleWarnings[period] = '行情回退，保留 ${_dateLabel(stamp)} $clock 的数据';
+        _candleWarnings[period] =
+            ChartMessage('行情回退，保留 {0} 的数据', ['${_dateLabel(stamp)} $clock']);
       } else if (_domesticOrHongKong &&
           last is TencentCandle &&
           last.quoteTime != null &&
@@ -883,7 +902,8 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
         final lag = quoteLagSeconds(_symbol, stamp, DateTime.now());
         if (lag != null) {
           final clock = stamp.toIso8601String().substring(11, 19);
-          _candleWarnings[period] = 'K线报价 $clock · 收到时已相隔 $lag 秒';
+          _candleWarnings[period] =
+              ChartMessage('K线报价 {0} · 收到时已相隔 {1} 秒', [clock, lag]);
         }
       }
       if (_isUkStock &&
@@ -1316,13 +1336,12 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
 
   // Keep historical bars intact. If a more precise daily close explains
   // the rounding, put it next to the selected bar rather than in its OHLC.
-  static String? _closeNote(
-      CandleData bar, TencentCandle? daily, int quoteDecimals) {
+  String? _closeNote(CandleData bar, TencentCandle? daily, int quoteDecimals) {
     if (bar is! TencentCandle) return null;
-    if (bar.missingClose) return '收盘价不可用';
-    if (bar.hasRangeConflict) return '高低价异常';
+    if (bar.missingClose) return _tr('收盘价不可用');
+    if (bar.hasRangeConflict) return _tr('高低价异常');
     // Keep the selected ex-date visible even after the current session moves on.
-    if (bar.distribution != null) return '除息';
+    if (bar.distribution != null) return _tr('除息');
     final digits = bar.closeDecimals;
     if (daily != null &&
         !daily.missingClose &&
@@ -1331,10 +1350,10 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
         daily.closeDecimals > digits &&
         daily.close != bar.close &&
         (daily.close - bar.close).abs() <= 0.5 / pow(10, digits) + 1e-9) {
-      return '日K ${daily.close.toStringAsFixed(daily.closeDecimals)}';
+      return _tr('日K {0}', [daily.close.toStringAsFixed(daily.closeDecimals)]);
     }
     if (digits >= quoteDecimals) return null;
-    return digits == 0 ? '收盘仅报整数' : '收盘仅$digits位小数';
+    return digits == 0 ? _tr('收盘仅报整数') : _tr('收盘仅{0}位小数', [digits]);
   }
 
   // Only substitute an independently reported close for the exact same
@@ -1379,7 +1398,7 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
     final reference = _session ?? _dayCandles.lastOrNull?.time;
     if (_snapshot?.isInactive == true ||
         (reference != null && last.isBefore(DateUtils.dateOnly(reference)))) {
-      return '历史行情 · 截至 ${_dateLabel(last)}';
+      return _tr('历史行情 · 截至 {0}', [_dateLabel(last)]);
     }
     // Feeds for a dormant listing can all agree on an old date. Avoid
     // claiming a trading halt based on the local clock or a market holiday.
@@ -1391,7 +1410,9 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
           DateTime.sunday => -2,
           _ => -1,
         });
-    if (last.isBefore(previousWeekday)) return '行情截至 ${_dateLabel(last)}';
+    if (last.isBefore(previousWeekday)) {
+      return _tr('行情截至 {0}', [_dateLabel(last)]);
+    }
     return null;
   }
 
@@ -1430,7 +1451,7 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
     for (final period in _tabs) {
       if (!_periodCounts.containsKey(period.feed)) continue;
       final last = _candles(period.feed).lastOrNull;
-      if (last != null) return (label: period.label, date: last.time);
+      if (last != null) return (label: _tr(period.label), date: last.time);
     }
     return null;
   }
@@ -1454,72 +1475,80 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
   String? _quoteStatus({String? precisionNotice, String? retainedNotice}) {
     if (!_hasSymbol) return null;
     if (_symbolIssue == TencentSymbolIssue.wrongVenue) {
-      return '美股代码与交易所不匹配，请核对后缀或使用简码';
+      return _tr('美股代码与交易所不匹配，请核对后缀或使用简码');
     }
     if (_symbolIssue == TencentSymbolIssue.notFound) {
-      return '未查询到行情，请核对股票代码';
+      return _tr('未查询到行情，请核对股票代码');
     }
     // Re-polling a previously completed feed must not invalidate the result
     // of the initial lookup while another feed is still refreshing.
     if (!_hasMarketData && _session == null && _completed.isNotEmpty) {
       if (!_pending.every(_completed.contains)) return null;
-      return _failed.isNotEmpty ? '腾讯数据加载失败，暂无可展示行情' : '未查询到行情，请核对股票代码';
+      return _failed.isNotEmpty
+          ? _tr('腾讯数据加载失败，暂无可展示行情')
+          : _tr('未查询到行情，请核对股票代码');
     }
     final feed = _visibleFeed;
-    if (_overviewOpen) return _failed.contains(feed) ? '报价刷新失败' : null;
-    final tab = _tabs[_tabController.index];
+    if (_overviewOpen) return _failed.contains(feed) ? _tr('报价刷新失败') : null;
+    final tabLabel = _tr(_tabs[_tabController.index].label);
     if (!_completed.contains(feed)) return null;
     if (feed == _Feed.snapshot) {
-      if (_failed.contains(feed)) return '行情刷新失败';
-      return _snapshot == null ? '未查询到行情，请核对股票代码' : null;
+      if (_failed.contains(feed)) return _tr('行情刷新失败');
+      return _snapshot == null ? _tr('未查询到行情，请核对股票代码') : null;
     }
     if (feed == _Feed.minute || feed == _Feed.fiveDay) {
       final minute = feed == _Feed.minute;
       final line = minute ? _visibleIntraday : _fiveDayLine;
       if (_failed.contains(feed) &&
           (!minute || !_market.hasFiveDay || _failed.contains(_Feed.fiveDay))) {
-        return '${tab.label}行情刷新失败';
+        return _tr('{0}行情刷新失败', [tabLabel]);
       }
       if (line.isEmpty) {
-        if (!minute) return '暂无五日数据';
+        if (!minute) return _tr('暂无五日数据');
         if (_market == TencentMarket.uk && _snapshot == null) {
-          if (_failed.contains(_Feed.snapshot)) return '报价刷新失败';
+          if (_failed.contains(_Feed.snapshot)) return _tr('报价刷新失败');
           if (!_completed.contains(_Feed.snapshot)) return null;
         }
         if (_market.hasFiveDay && !_completed.contains(_Feed.fiveDay)) {
           return null;
         }
-        if (_newerFiveDay != null) return '暂无当日分时';
+        if (_newerFiveDay != null) return _tr('暂无当日分时');
         if (_availableCandle case final candle?) {
-          return '暂无当日分时 · ${candle.label}截至 ${_dateLabel(candle.date)}';
+          return _tr(
+              '暂无当日分时 · {0}截至 {1}', [candle.label, _dateLabel(candle.date)]);
         }
-        if (_session != null) return '暂无当日分时 · ${_dateLabel(_session!)}';
-        return _hasMarketData ? '暂无分时数据' : null;
+        if (_session != null) {
+          return _tr('暂无当日分时 · {0}', [_dateLabel(_session!)]);
+        }
+        return _hasMarketData ? _tr('暂无分时数据') : null;
       }
-      if (minute && _failed.contains(_Feed.snapshot)) return '报价刷新失败';
-      if (minute && _failed.contains(_Feed.trades)) return '成交明细刷新失败';
+      if (minute && _failed.contains(_Feed.snapshot)) return _tr('报价刷新失败');
+      if (minute && _failed.contains(_Feed.trades)) return _tr('成交明细刷新失败');
       return _lineNotice(line,
           minute: minute, precisionNotice: precisionNotice);
     }
 
     final last = _candles(feed).lastOrNull;
     if (_failed.contains(feed)) {
-      final suffix = last == null ? '' : ' · 保留至 ${_dateLabel(last.time)}';
-      return '${tab.label}行情加载失败$suffix';
+      final suffix =
+          last == null ? '' : _tr(' · 保留至 {0}', [_dateLabel(last.time)]);
+      return _tr('{0}行情加载失败{1}', [tabLabel, suffix]);
     }
-    if (last == null) return '暂无${tab.label}数据';
+    if (last == null) return _tr('暂无{0}数据', [tabLabel]);
     final notices = <String>[
       if (retainedNotice != null) retainedNotice,
-      if (_olderSplits.failed && _needsActionHistory(feed)) '历史拆合股未核实，指标暂不显示',
+      if (_olderSplits.failed && _needsActionHistory(feed))
+        _tr('历史拆合股未核实，指标暂不显示'),
       if (_historyNotice(last.time) case final history?) history,
       if (_candleEvents[feed] case final events?) ...[
-        events.notice,
-        if (events.indices.isNotEmpty && !_needsActionHistory(feed)) '指标分段计算',
+        for (final notice in events.notices) notice.format(_tr),
+        if (events.indices.isNotEmpty && !_needsActionHistory(feed))
+          _tr('指标分段计算'),
       ],
       if (_ukCloseNotice(feed, last) case final warning?) warning,
       if (feed == _Feed.day) ...[
         if (_zeroVolumeReference(last.time, last.volume))
-          '${_dateLabel(last.time)} 成交量为零，日K价格为参考报价',
+          _tr('{0} 成交量为零，日K价格为参考报价', [_dateLabel(last.time)]),
         if (_distributionNotice case final warning?) warning,
         if (_usCloseNotice(_intradayLine, requireDay: true) case final warning?)
           warning,
@@ -1531,9 +1560,10 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
     if (_needsCloseCheck(last)) {
       final confirmed = feed == _Feed.day ? null : _confirmedClose(last);
       if (confirmed == null) {
-        notices.add('末根收盘价精度有限 · 接口原值 ${last.close.toStringAsFixed(2)}');
+        notices
+            .add(_tr('末根收盘价精度有限 · 接口原值 {0}', [last.close.toStringAsFixed(2)]));
       } else if (confirmed != last.close) {
-        notices.add('末根采用当日K收盘价 · ${_dateLabel(last.time)}');
+        notices.add(_tr('末根采用当日K收盘价 · {0}', [_dateLabel(last.time)]));
       }
     }
     return notices.isEmpty ? null : notices.join(' · ');
@@ -1553,7 +1583,10 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      Directionality(textDirection: _tr.direction, child: _buildContent());
+
+  Widget _buildContent() {
     final active = _visibleFeed;
     final last = _periodCounts.containsKey(active) &&
             _domesticOrHongKong &&
@@ -1571,6 +1604,7 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
         Expanded(
             child: _MinuteKChart(
           key: ValueKey((_symbol, minutes)),
+          locale: widget.locale,
           symbol: _symbol,
           minutes: minutes,
           volumeUnit: _candleVolumeUnit,
@@ -1580,18 +1614,17 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
         )),
       ]));
     }
-    final warning = _slowNotice ??
-        (_failed.contains(active) ? null : _candleWarnings[active]);
+    final candleWarning =
+        _failed.contains(active) ? null : _candleWarnings[active]?.format(_tr);
+    final warning = _slowNotice ?? candleWarning;
     // Keep intermittent rounding notices inside the live comparison row.
     // A separate banner would move the chart and trade panel on each tick.
     final precisionNotice = active == _Feed.minute && _roundedIntradayChange
-        ? '分时价格精度有限，已隐藏涨跌幅刻度'
+        ? _tr('分时价格精度有限，已隐藏涨跌幅刻度')
         : null;
     final comparison =
         _liveComparison(active, precisionNotice: precisionNotice);
-    final retained = _usesStockMinute && !_failed.contains(active)
-        ? _candleWarnings[active]
-        : null;
+    final retained = _usesStockMinute ? candleWarning : null;
     final quoteStatus =
         (stamp == null && comparison == null ? _slowNotice : null) ??
             _quoteStatus(
@@ -1627,6 +1660,7 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
                   warning != null ||
                   _failed.contains(active)))
             TencentCandleQuoteTime(
+              tr: _tr,
               time: stamp,
               warning: warning,
             ),
@@ -1635,7 +1669,7 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
               time: _snapshot!.time,
               label: retained == null
                   ? comparison.label
-                  : '${comparison.label} · 行情回退',
+                  : _tr('{0} · 行情回退', [comparison.label]),
               details: retained == null
                   ? comparison.details
                   : '${comparison.details}\n$retained',
@@ -1660,10 +1694,10 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
                             ? Text(quoteStatus)
                             : Wrap(spacing: 12, children: [
                                 Text(quoteStatus),
-                                Text('五日截至 ${_dateLabel(fiveDay)}'),
+                                Text(_tr('五日截至 {0}', [_dateLabel(fiveDay)])),
                                 if (_availableCandle case final candle?)
-                                  Text(
-                                      '${candle.label}截至 ${_dateLabel(candle.date)}'),
+                                  Text(_tr('{0}截至 {1}',
+                                      [candle.label, _dateLabel(candle.date)])),
                               ]),
                       ),
                     ),
@@ -1671,7 +1705,7 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
                       TextButton(
                         onPressed: () => _tabController.animateTo(_tabs
                             .indexWhere((tab) => tab.feed == _Feed.fiveDay)),
-                        child: const Text('查看五日'),
+                        child: Text(_tr('查看五日')),
                       ),
                     if (_symbolIssue == null &&
                         (_failed.contains(active) ||
@@ -1687,7 +1721,7 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
                           minimumSize: const Size(48, 28),
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
-                        child: const Text('重试'),
+                        child: Text(_tr('重试')),
                       ),
                   ],
                 ),
@@ -1702,21 +1736,26 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
                         index: _overviewOpen ? 1 : 0,
                         sizing: StackFit.expand,
                         children: [
-                            TabBarView(
-                              key: ValueKey(_symbol),
-                              controller: _tabController,
-                              physics: const NeverScrollableScrollPhysics(),
-                              children: [
-                                _buildIntradayReferenceChart(_visibleIntraday),
-                                _buildKCompositeChart(_Feed.day),
-                                _buildKCompositeChart(_Feed.week),
-                                _buildKCompositeChart(_Feed.month),
-                                if (_market.hasFiveDay)
-                                  _buildFiveDayChart(_fiveDayLine),
-                              ]
-                                  .map((chart) => _KeepChartAlive(child: chart))
-                                  .toList(),
-                            ),
+                            // Time advances left to right. Keep the order book on the right.
+                            Directionality(
+                                textDirection: TextDirection.ltr,
+                                child: TabBarView(
+                                  key: ValueKey(_symbol),
+                                  controller: _tabController,
+                                  physics: const NeverScrollableScrollPhysics(),
+                                  children: [
+                                    _buildIntradayReferenceChart(
+                                        _visibleIntraday),
+                                    _buildKCompositeChart(_Feed.day),
+                                    _buildKCompositeChart(_Feed.week),
+                                    _buildKCompositeChart(_Feed.month),
+                                    if (_market.hasFiveDay)
+                                      _buildFiveDayChart(_fiveDayLine),
+                                  ]
+                                      .map((chart) =>
+                                          _KeepChartAlive(child: chart))
+                                      .toList(),
+                                )),
                             if (_overviewOpen) _buildQuoteOverview(),
                           ]),
           ),
@@ -1775,7 +1814,7 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
-                            _tabs[i].label,
+                            _tr(_tabs[i].label),
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: _tabController.index == i
@@ -1890,6 +1929,7 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
                     Expanded(
                         child: CustomPaint(
                       painter: _IntradayPricePainter(
+                        strings: _tr,
                         embedded: _embedded,
                         regularCloseMinute: regularClose,
                         fontFamilyFallback: fonts,
@@ -1922,6 +1962,7 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
                         fonts,
                         CustomPaint(
                           painter: _IntradayVolumePainter(
+                            strings: _tr,
                             embedded: _embedded,
                             regularCloseMinute: regularClose,
                             isTurnover: _isHkIndex,
@@ -2018,8 +2059,8 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
                 Tooltip(
                   triggerMode: TooltipTriggerMode.tap,
                   message: _lotReadout
-                      ? '量为所选分钟的成交手数，现手为最新一笔的成交手数。'
-                      : '量为所选分钟的成交股数。',
+                      ? _tr('量为所选分钟的成交手数，现手为最新一笔的成交手数。')
+                      : _tr('量为所选分钟的成交股数。'),
                   child: const Icon(Icons.help_outline,
                       size: 14, color: Color(0xFF969696)),
                 ),
@@ -2027,20 +2068,25 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
               ],
               ColoredBox(
                 color: const Color(0xCEFFFFFF),
-                child: Text.rich(TextSpan(children: [
-                  TextSpan(text: '${point.volumeCorrected ? "修订后" : ""}量: '),
-                  TextSpan(text: text, style: TextStyle(color: volumeInk)),
-                  if (!_lotReadout) const TextSpan(text: '股'),
-                  if (showTrade && _lotReadout) ...[
-                    const TextSpan(text: '   现手: '),
-                    TextSpan(
-                      text: trade.isBelowOneLot
-                          ? '<1手'
-                          : _formatPanelVolume(trade.volume),
-                      style: TextStyle(color: _tradeStyle(trade.side).$2),
-                    ),
-                  ],
-                ])),
+                child: Text.rich(
+                    TextSpan(children: [
+                      TextSpan(
+                          text: _tr(point.volumeCorrected ? '修订后量: ' : '量: ')),
+                      TextSpan(
+                          text: _tr.ltrValue(text),
+                          style: TextStyle(color: volumeInk)),
+                      if (!_lotReadout) TextSpan(text: _tr.unitSuffix('股')),
+                      if (showTrade && _lotReadout) ...[
+                        TextSpan(text: _tr('   现手: ')),
+                        TextSpan(
+                          text: trade.isBelowOneLot
+                              ? _tr('<1手')
+                              : _tr.ltrValue(_formatPanelVolume(trade.volume)),
+                          style: TextStyle(color: _tradeStyle(trade.side).$2),
+                        ),
+                      ],
+                    ]),
+                    textDirection: _tr.direction),
               ),
             ]),
           ),
@@ -2068,6 +2114,7 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
         : _calculateMacdLines(data, resets, zeroIsMissing);
     return CandlestickChartWithPanes(
       key: ValueKey((period.name, _symbol)),
+      locale: widget.locale,
       embedded: _embedded,
       periodLabel: switch (period) {
         _Feed.day => '日线',
@@ -2105,9 +2152,11 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
       theme: _embedded ? _embeddedTheme : _chartTheme,
       firstIndicator: dif,
       secondIndicator: dea,
-      indicatorStatus:
-          waiting ? (_olderSplits.failed ? '历史股本变动未核实' : '正在核对历史股本变动') : null,
-      indicatorLabel: waiting ? '均线和 MACD 暂不显示' : 'MACD 12/26/9 · DIF / DEA',
+      indicatorStatus: waiting
+          ? (_olderSplits.failed ? _tr('历史股本变动未核实') : _tr('正在核对历史股本变动'))
+          : null,
+      indicatorLabel:
+          waiting ? _tr('均线和 MACD 暂不显示') : 'MACD 12/26/9 · DIF / DEA',
     );
   }
 
@@ -2136,8 +2185,9 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
         _market == TencentMarket.beijing &&
         average != null &&
         quote?.cumulativeTurnover == null;
-    final averageLabel = additionalAverage ? '东财均价' : '均价';
-    final label = quote?.isReference == true ? '参考' : (selected ? '数值' : '最新');
+    final averageLabel = _tr(additionalAverage ? '东财均价' : '均价');
+    final label =
+        _tr(quote?.isReference == true ? '参考' : (selected ? '数值' : '最新'));
     final color = price == null
         ? _marketLabel
         : previousClose == null || price == previousClose
@@ -2145,7 +2195,8 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
             : price > previousClose
                 ? _lineRise
                 : _askGreen;
-    String change = '';
+    String? change;
+    String? percent;
     if (price != null &&
         previousClose != null &&
         previousClose > 0 &&
@@ -2155,39 +2206,69 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
       final rate = difference / previousClose * 100;
       final amount = difference.toStringAsFixed(decimals);
       if (difference == 0 || double.parse(amount) != 0) {
-        change = '  $amount  ${rate.toStringAsFixed(_percentDigits(rate))}%';
+        change = amount;
+        percent = '${rate.toStringAsFixed(_percentDigits(rate))}%';
       }
     }
+    final showAverage = _enabled(_ChartOption.average) &&
+        !isTencentMainlandIndex(_symbol) &&
+        !isTencentOverseasIndex(_symbol);
+    final priceText = price?.toStringAsFixed(decimals) ?? '—';
+    const style = TextStyle(
+        fontSize: 12,
+        letterSpacing: -.06,
+        fontWeight: FontWeight.w500,
+        height: 1.1);
+    const avgStyle = TextStyle(color: Color(0xFFFCB00A));
+    final priceStyle = TextStyle(color: fiveDay ? Colors.black : color);
+    final changeStyle = TextStyle(color: color);
+
+    // Give each number its own LTR run so bidi reordering cannot detach
+    // the percent sign or move a minus sign onto the adjacent price.
+    Widget rtlLegend() {
+      Widget value(String text, TextStyle ink) =>
+          Text(text, textDirection: TextDirection.ltr, style: style.merge(ink));
+      Widget caption(String text, TextStyle ink) => Text('$text: ',
+          textDirection: TextDirection.rtl, style: style.merge(ink));
+      return Row(
+          mainAxisSize: MainAxisSize.min,
+          textDirection: TextDirection.rtl,
+          children: [
+            if (showAverage) ...[
+              caption(averageLabel, avgStyle),
+              value(average ?? '—', avgStyle),
+              const SizedBox(width: 7),
+            ],
+            caption(label, priceStyle),
+            value(priceText, priceStyle),
+            for (final reading in [change, percent])
+              if (reading != null) ...[
+                const SizedBox(width: 7),
+                value(reading, changeStyle),
+              ],
+          ]);
+    }
+
     return SizedBox(
       height: 20,
       child: Align(
         alignment: const Alignment(-1, -.2),
         child: FittedBox(
           fit: BoxFit.scaleDown,
-          child: Text.rich(
-            TextSpan(children: [
-              if (_enabled(_ChartOption.average) &&
-                  !isTencentMainlandIndex(_symbol) &&
-                  !isTencentOverseasIndex(_symbol))
-                TextSpan(
-                  text: '$averageLabel: ${average ?? '—'}  ',
-                  style: const TextStyle(color: Color(0xFFFCB00A)),
+          child: _tr.direction == TextDirection.rtl
+              ? rtlLegend()
+              : Text.rich(
+                  TextSpan(children: [
+                    if (showAverage)
+                      TextSpan(
+                          text: '$averageLabel: ${average ?? '—'}  ',
+                          style: avgStyle),
+                    TextSpan(text: '$label: $priceText', style: priceStyle),
+                    if (change != null)
+                      TextSpan(text: '  $change  $percent', style: changeStyle),
+                  ]),
+                  style: style,
                 ),
-              TextSpan(
-                text: '$label: ${price?.toStringAsFixed(decimals) ?? '—'}',
-                style: TextStyle(color: fiveDay ? Colors.black : color),
-              ),
-              TextSpan(
-                text: change,
-                style: TextStyle(color: color),
-              ),
-            ]),
-            style: const TextStyle(
-                fontSize: 12,
-                letterSpacing: -.06,
-                fontWeight: FontWeight.w500,
-                height: 1.1),
-          ),
         ),
       ),
     );
@@ -2201,10 +2282,10 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
     final referencePrice = book?.previousClose;
     final orderRows = [
       for (final level in book?.sells.reversed ?? const <TencentOrderLevel>[])
-        _OrderLevelRow('卖${level.level}', level.price, level.volume,
+        _OrderLevelRow(false, level.level, level.price, level.volume,
             priceText: level.priceText),
       for (final level in book?.buys ?? const <TencentOrderLevel>[])
-        _OrderLevelRow('买${level.level}', level.price, level.volume,
+        _OrderLevelRow(true, level.level, level.price, level.volume,
             priceText: level.priceText),
     ];
     final details = _tradeDetailsBatch ?? batch;
@@ -2235,13 +2316,13 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
                               child: Text.rich(
                                   TextSpan(children: [
                                     TextSpan(
-                                        text:
-                                            '实时参考净值(IOPV): ${fund.iopv.toStringAsFixed(4)} ',
+                                        text: _tr('实时参考净值(IOPV): {0} ',
+                                            [fund.iopv.toStringAsFixed(4)]),
                                         style: const TextStyle(
                                             color: Color(0xff9901fd))),
                                     TextSpan(
-                                        text:
-                                            '溢价率: ${fund.premium.toStringAsFixed(2)}%',
+                                        text: _tr('溢价率: {0}%',
+                                            [fund.premium.toStringAsFixed(2)]),
                                         style: TextStyle(
                                             color: fund.premium > 0
                                                 ? _lineRise
@@ -2382,10 +2463,13 @@ bool _belongsToSession(DateTime? quoteDate, DateTime? session) =>
     DateUtils.isSameDay(quoteDate, session);
 
 class _OrderLevelRow {
-  const _OrderLevelRow(this.label, this.price, this.volume,
+  const _OrderLevelRow(this.isBid, this.level, this.price, this.volume,
       {required this.priceText});
 
-  final String label;
+  final bool isBid;
+  final int level;
+  String label(ChartStrings tr) => tr(isBid ? '买{0}' : '卖{0}', [level]);
+
   final double price;
   final double volume;
   final String priceText;

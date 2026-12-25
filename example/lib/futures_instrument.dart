@@ -64,13 +64,13 @@ enum Instrument {
     throw const FormatException('Unexpected trading minute');
   }
 
-  String get hours {
-    if (cfd) return '新浪财经 CFD 分钟报价 · 按源返回时段显示 · 北京时间';
-    if (this == cny) return '在岸人民币 · 通常 09:30–次日 03:00 · 北京时间';
-    if (forex) return '北京时间 06:00–次日 05:59 展示窗口 · 缺报留空';
+  String hours(String Function(String) tr) {
+    if (cfd) return tr('新浪财经 CFD 分钟报价 · 按源返回时段显示 · 北京时间');
+    if (this == cny) return tr('在岸人民币 · 通常 09:30–次日 03:00 · 北京时间');
+    if (forex) return tr('北京时间 06:00–次日 05:59 展示窗口 · 缺报留空');
     final range =
         [for (final (a, b) in segments) '${clock(a)}–${clock(b)}'].join('  ');
-    return '北京时间  $range${this == treasury ? "  最后交易日仅上午" : ""}';
+    return [tr('北京时间'), range, if (this == treasury) tr('最后交易日仅上午')].join('  ');
   }
 }
 

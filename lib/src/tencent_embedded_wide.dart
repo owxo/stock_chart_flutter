@@ -67,7 +67,7 @@ extension _ChartOverlay on _TencentStockChartPageState {
               right: 3,
               bottom: 3,
               child: IconButton(
-                tooltip: '横屏查看',
+                tooltip: _tr('横屏查看'),
                 padding: EdgeInsets.zero,
                 constraints:
                     const BoxConstraints.tightFor(width: 34, height: 34),
@@ -84,7 +84,7 @@ extension _ChartOverlay on _TencentStockChartPageState {
             top: box.maxHeight * (_twoStudies ? .42 : .54) - 20,
             child: Semantics(
                 button: true,
-                label: visible ? '收起右栏' : '展开右栏',
+                label: visible ? _tr('收起右栏') : _tr('展开右栏'),
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => _toggleChartOption(_ChartOption.depth),
@@ -128,7 +128,7 @@ extension _WideQuotes on _TencentStockChartPageState {
         : _quoteInk(last, previous);
     final height = size.height >= 270 ? 45.0 : 36.0;
     final toggle = IconButton(
-      tooltip: showList ? '收起列表' : '展开列表',
+      tooltip: showList ? _tr('收起列表') : _tr('展开列表'),
       color: _marketLabel,
       onPressed: () => _updateControls(() => _wideListVisible = !showList),
       icon: Icon(showList ? Icons.menu_open : Icons.menu, size: 21),
@@ -167,11 +167,11 @@ extension _WideQuotes on _TencentStockChartPageState {
                 height: height,
                 child: Row(children: [
                   toggle,
-                  const Expanded(
+                  Expanded(
                       child: Center(
-                          child: Text('当前列表',
-                              style:
-                                  TextStyle(color: _marketInk, fontSize: 14)))),
+                          child: Text(_tr('当前列表'),
+                              style: const TextStyle(
+                                  color: _marketInk, fontSize: 14)))),
                 ])),
             const Divider(height: 1, thickness: .5, color: Color(0xFFE8E8E8)),
             ColoredBox(
@@ -218,7 +218,7 @@ extension _WideQuotes on _TencentStockChartPageState {
               ],
               const SizedBox(width: 8),
               IconButton(
-                tooltip: '退出全屏',
+                tooltip: _tr('退出全屏'),
                 onPressed: _closeWide,
                 icon: const Icon(Icons.screen_rotation_outlined,
                     color: _marketLabel, size: 21),
@@ -239,13 +239,15 @@ extension _WideQuotes on _TencentStockChartPageState {
         : null;
     String amount(double? number) {
       if (number == null) return '—';
-      if (number >= 1e8) return '${(number / 1e8).toStringAsFixed(2)}亿';
-      return _formatVolumeCompact(number);
+      if (_tr.isCjk && number >= 1e8) {
+        return '${(number / 1e8).toStringAsFixed(2)}${_tr('亿')}';
+      }
+      return _formatVolumeCompact(number, _tr);
     }
 
     Widget item(String label, double? value, {bool total = false}) => Expanded(
           child: Row(children: [
-            Text(label,
+            Text(_tr(label),
                 style: const TextStyle(color: _marketLabel, fontSize: 14)),
             const SizedBox(width: 3),
             Expanded(
@@ -347,14 +349,14 @@ extension _WideQuotes on _TencentStockChartPageState {
             _Feed.month
           ])
             for (final tab in _tabs.where((entry) => entry.feed == period))
-              choice(tab.label, period),
+              choice(_tr(tab.label), period),
           if (supportsTencentMinuteCandles(_symbol))
             for (final minutes in const [120, 60, 30, 15, 5, 1])
-              choice('$minutes分', _Feed.minute, minutes: minutes),
+              choice(_tr('{0}分', [minutes]), _Feed.minute, minutes: minutes),
         ],
       )),
       IconButton(
-        tooltip: '刷新行情',
+        tooltip: _tr('刷新行情'),
         icon: const Icon(Icons.refresh, size: 18, color: _marketLabel),
         onPressed: !_hasSymbol
             ? null
@@ -454,15 +456,15 @@ extension _WideQuotes on _TencentStockChartPageState {
       SizedBox(
           height: 25,
           child: Row(children: [
-            tab(0, '五档'),
-            tab(1, '明细'),
-            tab(2, '成交'),
+            tab(0, _tr('五档')),
+            tab(1, _tr('明细')),
+            tab(2, _tr('成交')),
           ])),
       if (expanded && _hasNewTrades)
         InkWell(
             onTap: _jumpToLatestTrades,
-            child: const Text('回到最新',
-                style: TextStyle(color: _bidRed, fontSize: 12))),
+            child: Text(_tr('回到最新'),
+                style: const TextStyle(color: _bidRed, fontSize: 12))),
       Expanded(child: LayoutBuilder(builder: (context, box) {
         if (expanded) {
           return _buildExpandedTrades(

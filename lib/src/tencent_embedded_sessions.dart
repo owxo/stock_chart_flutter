@@ -24,7 +24,7 @@ extension _ExtendedSessions on _TencentStockChartPageState {
             borderRadius: BorderRadius.all(Radius.circular(6)))),
       ),
       builder: (context, controller, _) => Tooltip(
-        message: '美股时段报价',
+        message: _tr('美股时段报价'),
         child: InkWell(
           onTap: controller.isOpen ? controller.close : controller.open,
           child: SizedBox(
@@ -52,7 +52,8 @@ extension _ExtendedSessions on _TencentStockChartPageState {
               spacing: 8,
               children: [
                 Text('${after.code} · USD', style: _sessionNote),
-                Text('${_dateLabel(after.time)} · 延迟行情', style: _sessionNote),
+                Text(_tr('{0} · 延迟行情', [_dateLabel(after.time)]),
+                    style: _sessionNote),
               ],
             ),
           ),
@@ -63,7 +64,7 @@ extension _ExtendedSessions on _TencentStockChartPageState {
           onPressed: () => _tabController.animateTo(0),
           child: _SessionRow(
             width: width,
-            title: '盘中分时',
+            title: _tr('盘中分时'),
             time: regular.time,
             zone: after.timeZone,
             price: _quotePrice(after.regularClose),
@@ -75,7 +76,7 @@ extension _ExtendedSessions on _TencentStockChartPageState {
         const Divider(height: 1),
         _SessionRow(
           width: width,
-          title: '盘后快照',
+          title: _tr('盘后快照'),
           time: after.time,
           zone: after.timeZone,
           price: after.last.toStringAsFixed(after.decimals),
@@ -87,14 +88,15 @@ extension _ExtendedSessions on _TencentStockChartPageState {
           MenuItemButton(
             onPressed: widget.onExtendedHours,
             trailingIcon: const Icon(Icons.chevron_right, size: 18),
-            child: const Text('盘前 / 盘后 / 全日走势', style: TextStyle(fontSize: 14)),
+            child: Text(_tr('盘前 / 盘后 / 全日走势'),
+                style: const TextStyle(fontSize: 14)),
           )
         else
           SizedBox(
             width: width,
-            child: const Padding(
-              padding: EdgeInsets.fromLTRB(14, 0, 14, 12),
-              child: Text('盘后仅提供报价快照，涨跌以收盘价为准。', style: _sessionNote),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+              child: Text(_tr('盘后仅提供报价快照，涨跌以收盘价为准。'), style: _sessionNote),
             ),
           ),
       ],

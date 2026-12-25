@@ -1,3 +1,18 @@
+## 0.2.1
+
+- Add optional per-widget `locale` to both `TencentStockChartPage` constructors
+  and `StockCandlestickChart` with 27 language options. Omitted and
+  unsupported locales keep the existing Simplified Chinese UI.
+- Localize period tabs, settings, indicators, quote details and trade views.
+  Changing the language keeps the current symbol, period and loaded data.
+- Use right-to-left controls for Arabic and Hebrew while preserving the
+  reading order of financial values and the time axis.
+- Switch languages below the symbol selector in the phone demo. Swipe
+  the language row or tap the globe to select from the full list.
+- Preview all supported languages in the web example using `?locale=`,
+  including regional tags such as `fr-CA` and `el-GR`. Bundle font subsets
+  for localized labels. Both `nb` and `no` select Norwegian Bokmål.
+
 ## 0.2.0
 
 - Require Flutter 3.29 or newer for the color, navigation and widget APIs

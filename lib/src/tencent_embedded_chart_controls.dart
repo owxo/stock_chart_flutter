@@ -39,18 +39,18 @@ extension _EmbeddedControls on _TencentStockChartPageState {
 
   Widget _settingsButton(Map<_ChartOption, String> options) =>
       PopupMenuButton<_ChartOption>(
-        tooltip: '图表设置',
+        tooltip: _tr('图表设置'),
         position: PopupMenuPosition.under,
         itemBuilder: (_) => [
           for (final option in options.entries)
             CheckedPopupMenuItem(
               checked: !_hiddenOptions.contains(option.key),
               value: option.key,
-              child: Text(option.value),
+              child: Text(_tr(option.value)),
             ),
           if (!_wide.isShowing)
-            const PopupMenuItem(
-                value: _ChartOption.fullscreen, child: Text('横屏查看')),
+            PopupMenuItem(
+                value: _ChartOption.fullscreen, child: Text(_tr('横屏查看'))),
         ],
         onSelected: _toggleChartOption,
         child: const Center(
@@ -71,13 +71,25 @@ extension _EmbeddedControls on _TencentStockChartPageState {
     final options = _chartOptions(stamp);
     const label = TextStyle(
         fontSize: 14, color: _marketLabel, letterSpacing: 0, height: 1.2);
+    final cjk = _tr.isCjk;
+    // Leave a gap between longer words without shrinking every tab to fit
+    // "Intraday". The CJK controls retain their equal widths.
+    int periodFlex(_Feed feed) => cjk
+        ? 58
+        : switch (feed) {
+            _Feed.minute || _Feed.month => 66,
+            _Feed.week => 62,
+            _Feed.fiveDay => 44,
+            _ => 52,
+          };
+
     Widget periodLabel(int i) {
       final selected = _minutePeriod == null && _tabController.index == i;
       final session = i == 0 && selected && _extendedQuote != null;
-      final text = Text(session ? '盘中' : _tabs[i].label,
+      final text = Text(_tr(session ? '盘中' : _tabs[i].label),
           style: selected
               ? label.copyWith(fontWeight: FontWeight.w700, color: _marketInk)
-              : label.copyWith(letterSpacing: .85));
+              : label.copyWith(letterSpacing: cjk ? .85 : 0));
       return session ? _usSessionMenu(text) : text;
     }
 
@@ -86,7 +98,7 @@ extension _EmbeddedControls on _TencentStockChartPageState {
       child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         for (var i = 0; i < _tabs.length; i++)
           Expanded(
-            flex: 58,
+            flex: periodFlex(_tabs[i].feed),
             child: Semantics(
               selected: _minutePeriod == null && _tabController.index == i,
               button: true,
@@ -102,7 +114,9 @@ extension _EmbeddedControls on _TencentStockChartPageState {
                 },
                 child: Stack(alignment: Alignment.center, children: [
                   Padding(
-                      padding: const EdgeInsets.only(top: 1.3),
+                      padding: !cjk
+                          ? const EdgeInsets.fromLTRB(4, 1.3, 4, 0)
+                          : const EdgeInsets.only(top: 1.3),
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         child: periodLabel(i),
@@ -135,8 +149,8 @@ extension _EmbeddedControls on _TencentStockChartPageState {
                         child: Row(mainAxisSize: MainAxisSize.min, children: [
                           Text(
                               _minutePeriod != null && !_periodsOpen
-                                  ? '$_minutePeriod分'
-                                  : '更多',
+                                  ? _tr('{0}分', [_minutePeriod])
+                                  : _tr('更多'),
                               style: _minutePeriod == null
                                   ? label
                                   : label.copyWith(
@@ -160,19 +174,24 @@ extension _EmbeddedControls on _TencentStockChartPageState {
                                   color: const Color(0xfff93c31)))),
                   ]))
               : PopupMenuButton<_Feed>(
-                  tooltip: '行情信息与刷新',
+                  tooltip: _tr('行情信息与刷新'),
                   position: PopupMenuPosition.under,
                   itemBuilder: (_) => [
                     PopupMenuItem(
                       enabled: false,
                       child: Text(lastTime == null
-                          ? '暂无报价时间'
-                          : '${candle ? "K线报价" : "分时截至"} ${lastTime.toIso8601String().substring(0, 19).replaceFirst("T", " ")}'),
+                          ? _tr('暂无报价时间')
+                          : _tr(candle ? 'K线报价 {0}' : '分时截至 {0}', [
+                              lastTime
+                                  .toIso8601String()
+                                  .substring(0, 19)
+                                  .replaceFirst('T', ' ')
+                            ])),
                     ),
                     PopupMenuItem(
                       enabled: _hasSymbol,
                       value: active,
-                      child: const Text('刷新行情'),
+                      child: Text(_tr('刷新行情')),
                     ),
                   ],
                   onSelected: (feed) {
@@ -183,12 +202,12 @@ extension _EmbeddedControls on _TencentStockChartPageState {
                       _refreshIntradayOnly();
                     }
                   },
-                  child: const Center(
+                  child: Center(
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Row(children: [
-                        Text('更多', style: label),
-                        Icon(Icons.arrow_drop_down,
+                        Text(_tr('更多'), style: label),
+                        const Icon(Icons.arrow_drop_down,
                             size: 16, color: _marketLabel),
                       ]),
                     ),

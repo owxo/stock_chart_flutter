@@ -38,6 +38,7 @@ extension _TradeStatistics on _TencentStockChartPageState {
     final symbol = _symbol;
     final amount = _orderBook?.matchedClosingAmount(quote);
     return _DailyPrintChoice(
+      tr: _tr,
       key: ValueKey((
         symbol,
         date,
@@ -77,10 +78,10 @@ extension _TradeStatistics on _TencentStockChartPageState {
               isBelowOneLot: t.isBelowOneLot
             ),
         ];
-    final unit = _tradeUnit;
+    final unit = _tr(_tradeUnit);
     final scale = _lotReadout ? 1 : 100;
     final thresholds = [500 * scale, 100 * scale, 10 * scale, 0];
-    const labels = ['特大', '大单', '中单', '小单'];
+    final labels = [_tr('特大'), _tr('大单'), _tr('中单'), _tr('小单')];
     final counts = List.filled(4, 0);
     final totals = List.filled(4, 0.0);
     final incomplete = List.filled(4, false);
@@ -108,24 +109,32 @@ extension _TradeStatistics on _TencentStockChartPageState {
         final amount = _formatPanelVolume(v);
         final share = '${(v / total * 100).toStringAsFixed(1)}%';
         final range = band == 0
-            ? '≥${thresholds[0]}$unit'
+            ? _tr('≥{0}{1}', [thresholds[0], unit])
             : band == 3
-                ? '<${thresholds[2]}$unit'
-                : '${thresholds[band]} 至不足 ${thresholds[band - 1]}$unit';
+                ? _tr('<{0}{1}', [thresholds[2], unit])
+                : _tr('{0} 至不足 {1}{2}',
+                    [thresholds[band], thresholds[band - 1], unit]);
         grouped.add((
           name: labels[band],
           middle: amount,
           end: share,
           weight: v,
           color: (i < 4 ? _buyBands : _sellBands)[band],
-          detail:
-              '${i < 4 ? "主动买" : "主动卖"} · ${labels[band]}（$range）\n$amount$unit · $share'
+          detail: _tr('{0} · {1}（{2}）\n{3}{4} · {5}', [
+            _tr(i < 4 ? '主动买' : '主动卖'),
+            labels[band],
+            range,
+            amount,
+            unit,
+            share
+          ])
         ));
       }
     }
     final directional = <_StatRow>[];
     for (final side in TencentTradeSide.values) {
-      final (name, color) = _tradeStyle(side);
+      final (label, color) = _tradeStyle(side);
+      final name = _tr(label);
       final i = side.index;
       final amount = incomplete[i] ? '—' : _formatPanelVolume(totals[i]);
       directional.add((
@@ -134,8 +143,13 @@ extension _TradeStatistics on _TencentStockChartPageState {
         end: amount,
         weight: counts[i].toDouble(),
         color: color,
-        detail:
-            '$name · ${counts[i]} 笔\n${incomplete[i] ? "含不确定量，未合计" : "$amount$unit"}'
+        detail: _tr('{0} · {1} 笔\n{2}', [
+          name,
+          counts[i],
+          incomplete[i]
+              ? _tr('含不确定量，未合计')
+              : _tr(_lotReadout ? '{0}手' : '{0}股', [amount])
+        ])
       ));
     }
     final key = (identityHashCode(this), _symbol, _session, 'directionStats');
@@ -157,41 +171,78 @@ extension _TradeStatistics on _TencentStockChartPageState {
                           ? const Color(0xFFFFF2F0)
                           : const Color(0xFFF6F6F6),
                       child: Center(
-                          child: Text(name,
-                              style: TextStyle(
-                                  fontSize: 11,
-                                  color: directions == value
-                                      ? _balanceRed
-                                      : _marketLabel)))))));
+                          child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(_tr(name),
+                                  style: TextStyle(
+                                      fontSize: 11,
+                                      color: directions == value
+                                          ? _balanceRed
+                                          : _marketLabel))))))));
       final date = _currentTrades?.date;
       final String scope;
       if (day == null) {
-        scope =
-            '腾讯近期 ${trades.length} 笔　${date == null ? "" : _dateLabel(date)}\n${trades.last.time} 至 ${trades.first.time}\n';
+        scope = _tr('腾讯近期 {0} 笔　{1}\n{2} 至 {3}\n', [
+          trades.length,
+          date == null ? '' : _dateLabel(date),
+          trades.last.time,
+          trades.first.time
+        ]);
       } else {
         final fromTencent = day.tencentAmount != null;
         final checks = fromTencent
-            ? '腾讯分页交易日与收盘快照一致，序号连续至 0。成交额 ${day.tencentAmount} 元，与收盘快照逐元一致。总量差额限 0.1%。'
-            : '东财仅提供时分秒。日期取自腾讯收盘快照，已核对市场、代码、昨收和最高价。总量差额限 0.5%。仅统计单次返回，无法排除缺笔。';
-        scope =
-            '${fromTencent ? "腾讯分组成交" : "东方财富分笔"}　${_dateLabel(day.date)}\n${records.first.time} 至 ${records.last.time} · ${records.length} 条\n'
-            '$checks开盘、收盘价一致。${day.rangeDetail ?? "最高、最低价一致。"}'
-            '分笔合计 ${day.volume} 手，与腾讯收盘快照相差 ${day.difference} 手。整手取整可能引入差异。'
-            '排除开盘匹配前与收盘后的 ${day.excluded} 条，${day.auction} 条集合竞价记作未知方向。分组末价可能遗漏组内极值，不能反映每笔委托。下方明细仍为腾讯分笔。\n\n';
+            ? _tr('腾讯分页交易日与收盘快照一致，序号连续至 0。成交额 {0} 元，与收盘快照逐元一致。总量差额限 0.1%。',
+                [day.tencentAmount])
+            : _tr(
+                '东财仅提供时分秒。日期取自腾讯收盘快照，已核对市场、代码、昨收和最高价。总量差额限 0.5%。仅统计单次返回，无法排除缺笔。');
+        final ranges = day.priceRanges;
+        final range = ranges == null
+            ? _tr('最高、最低价一致。')
+            : _tr('分组末价范围 {0}，收盘快照范围 {1}。', [ranges.grouped, ranges.snapshot]);
+        scope = _tr(
+            '{0}　{1}\n{2} 至 {3} · {4} 条\n'
+            '{5}开盘、收盘价一致。{6}'
+            '分笔合计 {7} 手，与腾讯收盘快照相差 {8} 手。整手取整可能引入差异。'
+            '排除开盘匹配前与收盘后的 {9} 条，{10} 条集合竞价记作未知方向。分组末价可能遗漏组内极值，不能反映每笔委托。下方明细仍为腾讯分笔。\n\n',
+            [
+              _tr(fromTencent ? '腾讯分组成交' : '东方财富分笔'),
+              _dateLabel(day.date),
+              records.first.time,
+              records.last.time,
+              records.length,
+              checks,
+              range,
+              day.volume,
+              day.difference,
+              day.excluded,
+              day.auction
+            ]);
       }
       final explanation = directions
-          ? '$scope按分笔记录数计算占比。买卖方向来自原始标记，中性和未知单列。数量单位为$unit。不足一手或量不明确时该组总量留空。'
-          : '$scope仅统计方向为主动买或主动卖、成交量明确且大于零的 $included 笔，共 ${_formatPanelVolume(total)} $unit。饼图及占比按这部分成交量计算。中性、未知、量不足等记录可在方向页查看。\n\n'
-              '本图按每条分笔的数量分档。特大 ≥ ${thresholds[0]} $unit，大单 ≥ ${thresholds[1]} $unit，中单 ≥ ${thresholds[2]} $unit，小单低于 ${thresholds[2]} $unit，按从大到小首次匹配。一条分笔可合并多次成交。分档只反映已获取的记录。';
+          ? _tr('{0}按分笔记录数计算占比。买卖方向来自原始标记，中性和未知单列。数量单位为{1}。不足一手或量不明确时该组总量留空。',
+              [scope, unit])
+          : _tr(
+              '{0}仅统计方向为主动买或主动卖、成交量明确且大于零的 {1} 笔，共 {2} {3}。饼图及占比按这部分成交量计算。中性、未知、量不足等记录可在方向页查看。\n\n'
+              '本图按每条分笔的数量分档。特大 ≥ {4} {3}，大单 ≥ {5} {3}，中单 ≥ {6} {3}，小单低于 {6} {3}，按从大到小首次匹配。一条分笔可合并多次成交。分档只反映已获取的记录。',
+              [
+                  scope,
+                  included,
+                  _formatPanelVolume(total),
+                  unit,
+                  thresholds[0],
+                  thresholds[1],
+                  thresholds[2]
+                ]);
       return _StatsBlock(
+          tr: _tr,
           height: height,
           summaryOnly: summaryOnly,
           rows: directions ? directional : grouped,
           title: day == null
-              ? '近期 ${trades.length} 笔'
-              : '${day.label} ${records.length} 条',
+              ? _tr('近期 {0} 笔', [trades.length])
+              : _tr('{0} {1} 条', [_tr(day.label), records.length]),
           explanation: explanation,
-          heading: directions ? '笔数占比' : '主动量占比（$unit）',
+          heading: directions ? _tr('笔数占比') : _tr('主动量占比（{0}）', [unit]),
           directions: directions,
           unit: unit,
           showSubLot: directions && incomplete.contains(true),
@@ -204,7 +255,7 @@ extension _TradeStatistics on _TencentStockChartPageState {
   }
 }
 
-Widget _providedStats(HongKongDepth depth, double height,
+Widget _providedStats(ChartStrings tr, HongKongDepth depth, double height,
     {bool summaryOnly = false}) {
   final rows = <_StatRow>[];
   final bands = depth.tradeBands;
@@ -218,52 +269,63 @@ Widget _providedStats(HongKongDepth depth, double height,
         end: '$percent%',
         weight: amount,
         color: (buy ? _buyBands : _sellBands)[4 - bands.length + i],
-        detail:
-            '${buy ? "主动买" : "主动卖"} · ${band.name}\n${amount.toStringAsFixed(2)} 万股 · $percent%'
+        detail: tr('{0} · {1}\n{2} 万股 · {3}%', [
+          tr(buy ? '主动买' : '主动卖'),
+          band.name,
+          amount.toStringAsFixed(2),
+          percent
+        ])
       ));
     }
   }
   return _StatsBlock(
+      tr: tr,
       summaryOnly: summaryOnly,
       height: height,
       rows: rows,
-      title: '成交分档',
-      heading: '单位：万股',
-      explanation:
-          '${depth.source} · ${depth.bandDescription}\n表中占比沿用来源读数。饼图按各档显示的万股数绘制。');
+      title: tr('成交分档'),
+      heading: tr('单位：万股'),
+      explanation: tr('{0} · {1}\n表中占比沿用来源读数。饼图按各档显示的万股数绘制。',
+          [depth.source, depth.bandDescription]));
 }
 
-void _statInfo(BuildContext context, String title, String body) {
+void _statInfo(
+    BuildContext context, ChartStrings tr, String title, String body) {
   showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.white,
-      builder: (sheet) => SafeArea(
-          child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(children: [
-                      Expanded(
-                          child: Text(title,
-                              style: const TextStyle(
-                                  color: _marketInk,
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w600))),
-                      IconButton(
-                          onPressed: () => Navigator.pop(sheet),
-                          tooltip: '关闭',
-                          icon: const Icon(Icons.close))
-                    ]),
-                    Text(body,
-                        style: const TextStyle(
-                            fontSize: 14, height: 1.65, color: _marketLabel)),
-                  ]))));
+      builder: (sheet) => Directionality(
+          textDirection: tr.direction,
+          child: SafeArea(
+              child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(children: [
+                          Expanded(
+                              child: Text(title,
+                                  style: const TextStyle(
+                                      color: _marketInk,
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w600))),
+                          IconButton(
+                              onPressed: () => Navigator.pop(sheet),
+                              tooltip: tr('关闭'),
+                              icon: const Icon(Icons.close))
+                        ]),
+                        Text(body,
+                            style: const TextStyle(
+                                fontSize: 14,
+                                height: 1.65,
+                                color: _marketLabel)),
+                      ])))));
 }
 
 class _StatsBlock extends StatelessWidget {
   const _StatsBlock(
-      {required this.rows,
+      {required this.tr,
+      required this.rows,
       required this.title,
       required this.heading,
       required this.height,
@@ -273,6 +335,7 @@ class _StatsBlock extends StatelessWidget {
       this.directions = false,
       this.summaryOnly = false,
       this.showSubLot = false});
+  final ChartStrings tr;
   final List<_StatRow> rows;
   final String title, heading, unit, explanation;
   final Widget? controls;
@@ -317,8 +380,8 @@ class _StatsBlock extends StatelessWidget {
       return InkWell(
           onTap: stat == null
               ? null
-              : () =>
-                  _statInfo(context, title, '${stat.detail}\n\n$explanation'),
+              : () => _statInfo(
+                  context, tr, title, '${stat.detail}\n\n$explanation'),
           child: Container(
               height: stat == null ? 19 : tableHeight,
               decoration: BoxDecoration(
@@ -345,9 +408,9 @@ class _StatsBlock extends StatelessWidget {
         height: size,
         child: Column(children: [
           InkWell(
-              onTap: () => _statInfo(context, title, explanation),
+              onTap: () => _statInfo(context, tr, title, explanation),
               child: Semantics(
-                  label: '查看统计口径',
+                  label: tr('查看统计口径'),
                   button: true,
                   child: SizedBox(
                       height: summaryOnly ? size : 105,
@@ -373,7 +436,7 @@ class _StatsBlock extends StatelessWidget {
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceEvenly,
                                 children: [
-                              label('主\n动\n卖', _askGreen),
+                              label(tr('主\n动\n卖'), _askGreen),
                               Flexible(
                                   flex: 4,
                                   child: AspectRatio(
@@ -381,7 +444,7 @@ class _StatsBlock extends StatelessWidget {
                                       child: CustomPaint(
                                           key: const ValueKey('trade-pie'),
                                           painter: _TradePie(pieRows)))),
-                              label('主\n动\n买', _bidRed),
+                              label(tr('主\n动\n买'), _bidRed),
                             ])),
                         if (!summaryOnly)
                           SizedBox(
@@ -396,17 +459,17 @@ class _StatsBlock extends StatelessWidget {
                       ])))),
           if (!summaryOnly) ...[
             if (controls != null) SizedBox(height: 21, child: controls),
-            if (directions) row('方向', '笔数', '量（$unit）'),
+            if (directions) row(tr('方向'), tr('笔数'), tr('量（{0}）', [unit])),
             for (final entry in rows)
               row(entry.name, entry.middle, entry.end, entry),
             if (showSubLot)
-              const SizedBox(
+              SizedBox(
                   height: 16,
                   child: FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: Text('含不确定量，未合计',
-                          style:
-                              TextStyle(fontSize: 10, color: _marketLabel)))),
+                      child: Text(tr('含不确定量，未合计'),
+                          style: const TextStyle(
+                              fontSize: 10, color: _marketLabel)))),
           ],
         ]));
   }
@@ -443,9 +506,11 @@ class _TradePie extends CustomPainter {
 class _DailyPrintChoice extends StatefulWidget {
   const _DailyPrintChoice(
       {required super.key,
+      required this.tr,
       required this.load,
       required this.loadTencent,
       required this.render});
+  final ChartStrings tr;
   final Future<DailyPrintSummary> Function() load;
   final Future<DailyPrintSummary> Function(
       bool Function() cancelled, void Function(int, int) progress)? loadTencent;
@@ -459,7 +524,8 @@ class _DailyPrintChoiceState extends State<_DailyPrintChoice> {
   DailyPrintSummary? _day;
   bool _busy = false, _tencent = false;
   int _token = 0;
-  String? _error, _progress;
+  String? _error;
+  (int, int)? _progress;
 
   void _cancel() => setState(() {
         _token++;
@@ -475,13 +541,14 @@ class _DailyPrintChoiceState extends State<_DailyPrintChoice> {
       _tencent = tencent;
       _day = _cache[tencent];
       _busy = _day == null;
-      _error = _progress = null;
+      _error = null;
+      _progress = null;
     });
     if (!_busy) return;
     try {
       final data = tencent
           ? await widget.loadTencent!(cancelled, (page, total) {
-              if (!cancelled()) setState(() => _progress = '腾讯 $page/$total 页');
+              if (!cancelled()) setState(() => _progress = (page, total));
             })
           : await widget.load();
       if (!cancelled()) setState(() => _day = _cache[tencent] = data);
@@ -532,24 +599,32 @@ class _DailyPrintChoiceState extends State<_DailyPrintChoice> {
                                       : FontWeight.normal)))))));
     }
 
+    final tr = widget.tr;
     final hasTencent = widget.loadTencent != null;
+    final progress = _progress;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (day != null) ...[
-        line('返回近期分笔', tap: () => setState(() => _day = null)),
+        line(tr('返回近期分笔'), tap: () => setState(() => _day = null)),
         line(
             '${_dateLabel(day.date)} · ${day.rows.first.time.substring(0, 5)}–${day.rows.last.time.substring(0, 5)}'),
-        if (day.rangeNotice != null) line(day.rangeNotice!, alert: true),
+        if (day.rangeNotice != null) line(tr(day.rangeNotice!), alert: true),
       ] else if (_busy) ...[
-        line(_tencent ? _progress ?? '腾讯加载中…' : '核对当日分笔…'),
-        line('取消加载', tap: _cancel),
+        line(!_tencent
+            ? tr('核对当日分笔…')
+            : progress == null
+                ? tr('腾讯加载中…')
+                : tr('腾讯 {0}/{1} 页', [progress.$1, progress.$2])),
+        line(tr('取消加载'), tap: _cancel),
       ] else ...[
         if (hasTencent)
-          line(_error != null && _tencent ? '重试腾讯当日分笔' : '腾讯当日分笔',
+          line(tr(_error != null && _tencent ? '重试腾讯当日分笔' : '腾讯当日分笔'),
               tap: () => _switch(true)),
         line(
-            '${_error != null && !_tencent ? "重试" : ""}${hasTencent ? "东财" : ""}当日分笔',
+            tr(_error != null && !_tencent
+                ? (hasTencent ? '重试东财当日分笔' : '重试当日分笔')
+                : (hasTencent ? '东财当日分笔' : '当日分笔')),
             tap: () => _switch(false)),
-        if (_error != null) line(_error!, alert: true),
+        if (_error != null) line(tr(_error!), alert: true),
       ],
       widget.render(day, offset),
     ]);

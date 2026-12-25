@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
+import 'chart_strings.dart';
+
 /// Keep the chart's plot and crosshair stationary when quote lag changes.
 class TencentCandleQuoteTime extends StatelessWidget {
   const TencentCandleQuoteTime({
     super.key,
     required this.time,
+    this.tr = ChartStrings.zh,
     this.warning,
     this.label,
     this.details,
@@ -12,6 +15,7 @@ class TencentCandleQuoteTime extends StatelessWidget {
   });
 
   final DateTime time;
+  final ChartStrings tr;
   final String? warning;
   final String? label;
   final String? details;
@@ -37,7 +41,7 @@ class TencentCandleQuoteTime extends StatelessWidget {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
-                child: Text(warning ?? label ?? 'K线报价 $stamp',
+                child: Text(warning ?? label ?? tr('K线报价 {0}', [stamp]),
                     maxLines: 1,
                     style: const TextStyle(fontSize: 12, color: muted)),
               ),

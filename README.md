@@ -13,6 +13,7 @@ A Flutter stock chart package for financial apps.
 - Simple moving averages (MA)
 - Embeddable intraday, five-day and candlestick views with optional quote details
 - Market-specific depth, trade statistics and technical indicators
+- Per-chart localization with 27 language options and Simplified Chinese by default
 
 ## Supported Platforms
 
@@ -33,7 +34,7 @@ are still available. The new quote header is off by default.
 
 ```yaml
 dependencies:
-  stock_chart_flutter: ^0.2.0
+  stock_chart_flutter: ^0.2.1
 ```
 
 For network quotes, declare `android.permission.INTERNET` in the Android
@@ -86,6 +87,83 @@ news section, use the embedded constructor in a width-constrained parent.
 ```dart
 const TencentStockChartPage.embedded(symbol: 'sz000001')
 ```
+
+### Chart language
+
+Both `TencentStockChartPage` constructors and `StockCandlestickChart` accept
+an optional Flutter `Locale`. Omit `locale` or pass `null` for Simplified
+Chinese, even when the host app uses another language. No localization
+delegate or global setup is required.
+
+```dart
+import 'package:flutter/material.dart';
+import 'package:stock_chart_flutter/stock_chart_flutter.dart';
+
+const englishChart = TencentStockChartPage.embedded(
+  symbol: 'sz000001',
+  locale: Locale('en'),
+  showQuoteHeader: true,
+);
+
+const traditionalChart = TencentStockChartPage(
+  symbol: 'hk00700',
+  locale: Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
+);
+```
+
+| Locale | Built-in chart text |
+| --- | --- |
+| Omitted, `zh`, `zh-Hans`, or unsupported | Simplified Chinese |
+| `zh-Hant`, `zh-TW`, `zh-HK`, `zh-MO` | Traditional Chinese |
+| `en`, including regional variants such as `Locale('en', 'GB')` | English |
+| `ja`, including `Locale('ja', 'JP')` | Japanese |
+| `ko`, including `Locale('ko', 'KR')` | Korean |
+| `es` | Spanish |
+| `pt` | Portuguese (Brazilian terminology) |
+| `it` | Italian |
+| `fr` | French |
+| `de` | German |
+| `nl` | Dutch |
+| `ru` | Russian |
+| `id` | Indonesian |
+| `ms` | Malay |
+| `vi` | Vietnamese |
+| `th` | Thai |
+| `ar` | Arabic |
+| `hi` | Hindi |
+| `tr` | Turkish |
+| `pl` | Polish |
+| `he` | Hebrew |
+| `sv` | Swedish |
+| `da` | Danish |
+| `nb` or `no` | Norwegian Bokmål |
+| `fi` | Finnish |
+| `cs` | Czech |
+| `el` | Greek |
+
+Regional tags use their base language. For example, `Locale('sv', 'SE')`
+uses Swedish and `Locale('da', 'DK')` uses Danish. Both `Locale('nb', 'NO')`
+and `Locale('no', 'NO')` select Norwegian Bokmål. Arabic and Hebrew menus
+and tabs read right to left. The time axis still advances to the right,
+and prices, signed changes and percentages keep their left-to-right order.
+
+An explicit Chinese script takes precedence over the region. To follow the
+host app, pass `locale: Localizations.localeOf(context)` in your build method.
+Changing only this property preserves the current chart and period without
+requesting quotes again. Different charts can use different languages.
+
+The chart translates its tabs, settings, indicator menus, quote details,
+trade views and status messages. Chinese, Japanese and Korean use
+local units in powers of 10,000. All other locales use K/M/B/T.
+Symbols, issuer names, provider text, host-supplied labels, market times
+and prices retain their original meaning and precision. Try
+`?symbol=sz000001&embedded=1&showQuoteHeader=1&locale=en` in the web example.
+To compare all 27 options on a phone, run
+`flutter run -t lib/phone_comparison.dart` from `example/` and swipe the language
+row below the symbol selector. Tap the globe for the full list. The selection
+stays active when you change symbols.
+
+### Quote header and embedded chart options
 
 To add the current quote above the tabs, set `showQuoteHeader` on either
 constructor. Omit the parameter or pass `false` to keep the original layout.
@@ -565,11 +643,19 @@ the same listing, timestamp, last price and status disagree on total volume,
 the quote card labels the minimum and maximum received. A new quote clears
 that range.
 
-The Web example bundles a subset of [Noto Sans SC](https://github.com/google/fonts/tree/2894aab31764f10f29c421bdfd2340d3b382d384/ofl/notosanssc)
-for Chinese UI labels and the 6,763 GB 2312 Chinese characters under the
+The Web example bundles subsets of [Noto Sans SC](https://github.com/google/fonts/tree/2894aab31764f10f29c421bdfd2340d3b382d384/ofl/notosanssc)
+and [Noto Sans KR](https://github.com/google/fonts/tree/2894aab31764f10f29c421bdfd2340d3b382d384/ofl/notosanskr)
+for localized UI labels and the 6,763 GB 2312 Chinese characters under the
 [SIL Open Font License](example/assets/fonts/OFL.txt).
+Greek labels use [Noto Sans Regular](example/assets/fonts/NotoSans-OFL.txt)
+for both accented and unaccented letters.
+The example also bundles [Noto Sans Thai](example/assets/fonts/NotoSansThai-OFL.txt),
+[Noto Sans Arabic](example/assets/fonts/NotoSansArabic-OFL.txt),
+[Noto Sans Devanagari](example/assets/fonts/NotoSansDevanagari-OFL.txt)
+and [Noto Sans Hebrew](example/assets/fonts/NotoSansHebrew-OFL.txt)
+with the shaping tables needed for Thai, Arabic, Hindi and Hebrew.
 Rare characters may need additional fallback fonts. The chart painters inherit
-the host's font fallback list. After editing Chinese labels, install
+the host's font fallback list. After editing localized labels, install
 `fonttools==4.60.2` and run `python3 example/tool/build_web_font.py`.
 Use `--check` to check glyph coverage offline.
 For a Web preview that serves CanvasKit locally, run

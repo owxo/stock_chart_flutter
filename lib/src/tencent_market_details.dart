@@ -474,7 +474,7 @@ typedef DailyPrint = ({
 class DailyPrintSummary {
   const DailyPrintSummary._(this.rows, this.date, this.volume, this.difference,
       this.excluded, this.auction,
-      {this.tencentAmount, this.rangeNotice, this.rangeDetail});
+      {this.tencentAmount, this.rangeNotice, this.priceRanges});
   final List<DailyPrint> rows;
   final DateTime date;
   final int volume;
@@ -483,7 +483,14 @@ class DailyPrintSummary {
   final int auction;
   final int? tencentAmount;
   final String? rangeNotice;
-  final String? rangeDetail;
+  final ({String grouped, String snapshot})? priceRanges;
+  String? get rangeDetail {
+    final ranges = priceRanges;
+    return ranges == null
+        ? null
+        : '分组末价范围 ${ranges.grouped}，收盘快照范围 ${ranges.snapshot}。';
+  }
+
   String get provider => tencentAmount == null ? '东财' : '腾讯';
   String get label =>
       rangeNotice == null && tencentAmount == null ? provider : '$provider分组';
@@ -734,7 +741,10 @@ DailyPrintSummary _validatedDay(
       List.unmodifiable(rows), session, volume, difference, excluded, auction,
       tencentAmount: tencentAmount,
       rangeNotice: missing == null ? null : '未覆盖$missing',
-      rangeDetail: missing == null
+      priceRanges: missing == null
           ? null
-          : '分组末价范围 ${price(low)}–${price(high)}，收盘快照范围 ${price(quote.low!)}–${price(quote.high!)}。');
+          : (
+              grouped: '${price(low)}–${price(high)}',
+              snapshot: '${price(quote.low!)}–${price(quote.high!)}'
+            ));
 }

@@ -3,6 +3,7 @@ part of 'tencent_stock_chart_page.dart';
 // Only publish one symbol and session per route. The chart already polls
 // quotes and trades; opening the tape must not start a second polling loop.
 typedef _TapeFrame = ({
+  ChartStrings tr,
   TencentTradeBatch batch,
   String name,
   String code,
@@ -27,6 +28,7 @@ extension _EmbeddedTapeLink on _TencentStockChartPageState {
       key: ValueKey((symbol, batch.date)),
       unit: _tradeUnit,
       frame: (
+        tr: _tr,
         batch: active,
         name: snapshot?.name ?? '',
         code: snapshot?.code ?? symbol,
@@ -76,7 +78,9 @@ class _TapeLinkState extends State<_TapeLink> {
   void _open() {
     final initial = widget;
     Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => _TradeTape(link: initial, updates: _updates.stream),
+      builder: (_) => Directionality(
+          textDirection: initial.frame.tr.direction,
+          child: _TradeTape(link: initial, updates: _updates.stream)),
     ));
   }
 
@@ -85,15 +89,17 @@ class _TapeLinkState extends State<_TapeLink> {
       height: 20,
       child: InkWell(
         onTap: _open,
-        child: const Center(
+        child: Center(
             child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text('查看逐笔明细',
-                        style: TextStyle(fontSize: 13, color: _marketLabel)),
-                    Icon(Icons.chevron_right, size: 16, color: _marketLabel),
+                    Text(widget.frame.tr('查看逐笔明细'),
+                        style:
+                            const TextStyle(fontSize: 13, color: _marketLabel)),
+                    const Icon(Icons.chevron_right,
+                        size: 16, color: _marketLabel),
                   ],
                 ))),
       ));
@@ -112,6 +118,7 @@ class _TradeTapeState extends State<_TradeTape> {
   final _scroll = ScrollController();
   late final StreamSubscription<_TapeFrame> _subscription;
   late _TapeFrame _latest, _frame;
+  ChartStrings get _tr => _latest.tr;
   late TencentTradeBatch _batch;
   bool _paused = false, _showPlot = false, _loading = false, _failed = false;
   bool _ended = false;
@@ -123,8 +130,13 @@ class _TradeTapeState extends State<_TradeTape> {
     _latest = _frame = widget.link.frame;
     _batch = _frame.batch;
     _subscription = widget.updates.listen((frame) {
+      final languageChanged = _tr != frame.tr;
       _latest = frame;
-      if (!_paused) setState(() => _follow(frame));
+      if (!_paused || languageChanged) {
+        setState(() {
+          if (!_paused) _follow(frame);
+        });
+      }
     }, onDone: () {
       if (mounted) setState(() => _ended = _paused = true);
     });
@@ -199,7 +211,10 @@ class _TradeTapeState extends State<_TradeTape> {
     final chosen = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: Colors.white,
-      builder: (_) => _TradeMinutePicker(minutes: minutes, date: _batch.date),
+      builder: (_) => Directionality(
+          textDirection: _tr.direction,
+          child:
+              _TradeMinutePicker(tr: _tr, minutes: minutes, date: _batch.date)),
     );
     if (!mounted) return;
     if (chosen == null) {
@@ -248,8 +263,9 @@ class _TradeTapeState extends State<_TradeTape> {
                   child: SizedBox(
                     height: 44,
                     child: Row(children: [
-                      const Text('分时',
-                          style: TextStyle(fontSize: 14, color: _marketLabel)),
+                      Text(_tr('分时'),
+                          style: const TextStyle(
+                              fontSize: 14, color: _marketLabel)),
                       Icon(
                           _showPlot
                               ? Icons.keyboard_arrow_up
@@ -263,7 +279,8 @@ class _TradeTapeState extends State<_TradeTape> {
 
   Widget _row(TencentTrade? trade) {
     final header = trade == null;
-    final (side, color) = _tradeStyle(trade?.side ?? TencentTradeSide.unknown);
+    final (label, color) = _tradeStyle(trade?.side ?? TencentTradeSide.unknown);
+    final side = _tr(label);
     Widget cell(String text, Color ink, {bool left = false}) => FittedBox(
           fit: BoxFit.scaleDown,
           alignment: left ? Alignment.centerLeft : Alignment.centerRight,
@@ -288,16 +305,16 @@ class _TradeTapeState extends State<_TradeTape> {
             child: header
                 ? InkWell(
                     onTap: _locate,
-                    child: const FittedBox(
+                    child: FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text('成交时间',
-                                style: TextStyle(
+                            Text(_tr('成交时间'),
+                                style: const TextStyle(
                                     color: _marketLabel, fontSize: 14)),
-                            Icon(Icons.arrow_drop_down,
+                            const Icon(Icons.arrow_drop_down,
                                 size: 16, color: _marketLabel)
                           ],
                         )))
@@ -306,7 +323,7 @@ class _TradeTapeState extends State<_TradeTape> {
         Expanded(
             flex: 21,
             child: cell(
-                trade?.priceText ?? '成交价',
+                trade?.priceText ?? _tr('成交价'),
                 trade?.hasPrice == true
                     ? _quoteInk(trade!.price, _frame.previous)
                     : _marketInk,
@@ -316,35 +333,43 @@ class _TradeTapeState extends State<_TradeTape> {
             flex: 27,
             child: cell(
                 header
-                    ? '成交量（${widget.link.unit}）'
+                    ? _tr('成交量（{0}）', [_tr(widget.link.unit)])
                     : trade.isBelowOneLot
-                        ? '<1手'
+                        ? _tr('<1手')
                         : _formatPanelVolume(trade.volume),
                 _marketInk)),
         const SizedBox(width: 6),
-        Expanded(flex: 22, child: cell(header ? '方向' : side, color)),
+        Expanded(flex: 22, child: cell(header ? _tr('方向') : side, color)),
       ]),
     );
   }
 
   Widget _footer() {
-    if (_loading) return const Center(child: Text('正在加载明细…'));
+    if (_loading) return Center(child: Text(_tr('正在加载明细…')));
     if (_batch.nextSequence == null || _ended) {
-      return const Center(
-          child: Text('已到记录末尾',
-              style: TextStyle(fontSize: 12, color: _marketLabel)));
+      return Center(
+          child: Text(_tr('已到记录末尾'),
+              style: const TextStyle(fontSize: 12, color: _marketLabel)));
     }
-    return TextButton(onPressed: _older, child: Text(_failed ? '重试' : '加载更多'));
+    return TextButton(
+        onPressed: _older, child: Text(_tr(_failed ? '重试' : '加载更多')));
   }
 
   @override
   Widget build(BuildContext context) {
     final rows = _batch.trades;
     final date = _batch.date;
+    final status = _ended
+        ? _tr(' · 已停止更新')
+        : _paused
+            ? _tr(' · 已暂停')
+            : '';
+    final summary = _tr('{0}  {1} 条{2}',
+        [date == null ? '' : _dateLabel(date), rows.length, status]);
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
-        title: const Text('逐笔明细', style: TextStyle(fontSize: 19)),
+        title: Text(_tr('逐笔明细'), style: const TextStyle(fontSize: 19)),
         centerTitle: true,
         toolbarHeight: 44,
         backgroundColor: const Color(0xFFEF3037),
@@ -362,25 +387,25 @@ class _TradeTapeState extends State<_TradeTape> {
                 height: plotHeight,
                 child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-                    child: plot)),
+                    // Rebuild the paused plot's labels with its frozen data.
+                    child: KeyedSubtree(key: ValueKey(_tr), child: plot))),
           Container(
               height: 44,
               color: const Color(0xFFF5F5F5),
               padding: const EdgeInsets.only(left: 16, right: 6),
               child: Row(children: [
-                const Text('腾讯分笔',
-                    style: TextStyle(fontSize: 16, color: _marketInk)),
+                Text(_tr('腾讯分笔'),
+                    style: const TextStyle(fontSize: 16, color: _marketInk)),
                 const SizedBox(width: 8),
                 Expanded(
                     child: FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
-                        child: Text(
-                            '${date == null ? '' : _dateLabel(date)}  ${rows.length} 条${_ended ? ' · 已停止更新' : _paused ? ' · 已暂停' : ''}',
+                        child: Text(summary,
                             style: const TextStyle(
                                 fontSize: 12, color: _marketLabel)))),
                 IconButton(
-                  tooltip: _paused ? '恢复刷新' : '暂停刷新',
+                  tooltip: _tr(_paused ? '恢复刷新' : '暂停刷新'),
                   onPressed: _loading || _ended ? null : _toggleRefresh,
                   icon: Icon(
                       _paused
@@ -416,7 +441,9 @@ class _TradeTapeState extends State<_TradeTape> {
 
 // One wheel of actual HH:mm values excludes lunch and all unloaded minutes.
 class _TradeMinutePicker extends StatefulWidget {
-  const _TradeMinutePicker({required this.minutes, required this.date});
+  const _TradeMinutePicker(
+      {required this.tr, required this.minutes, required this.date});
+  final ChartStrings tr;
   final List<String> minutes;
   final DateTime? date;
   @override
@@ -434,15 +461,20 @@ class _TradeMinutePickerState extends State<_TradeMinutePicker> {
           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
             TextButton(
                 onPressed: () => Navigator.pop(context),
-                child: const Text('取消')),
-            const Text('定位至',
-                style: TextStyle(fontSize: 16, color: _marketInk)),
+                child: Text(widget.tr('取消'))),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(widget.tr('定位至'),
+                    style: const TextStyle(fontSize: 16, color: _marketInk)),
+              ),
+            ),
             TextButton(
                 onPressed: () => Navigator.pop(context, widget.minutes[_index]),
-                child: const Text('确定')),
+                child: Text(widget.tr('确定'))),
           ]),
           if (widget.date != null)
-            Text('${_dateLabel(widget.date!)} · 已加载的成交时间',
+            Text(widget.tr('{0} · 已加载的成交时间', [_dateLabel(widget.date!)]),
                 style: const TextStyle(color: _marketLabel, fontSize: 12)),
           Expanded(
               child: ListWheelScrollView.useDelegate(

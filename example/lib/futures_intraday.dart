@@ -1,7 +1,8 @@
 part of 'futures_comparison.dart';
 
 class _TimeChart extends StatefulWidget {
-  const _TimeChart(this.instrument, this.points, this.snapshot);
+  const _TimeChart(this.instrument, this.points, this.snapshot, this.tr);
+  final ExampleLanguage tr;
   final Future<FuturesQuote>? snapshot;
   final Instrument instrument;
   final List<MinutePrice> points;
@@ -14,6 +15,7 @@ class _TimeChartState extends State<_TimeChart> {
   bool _side = true;
   @override
   Widget build(BuildContext context) {
+    final tr = widget.tr;
     final instrument = widget.instrument;
     final points = widget.points;
     final index = _active ?? points.length - 1;
@@ -47,7 +49,7 @@ class _TimeChartState extends State<_TimeChart> {
           width: 30,
           height: 30,
           child: IconButton(
-            tooltip: forward ? '下一条报价' : '上一条报价',
+            tooltip: tr(forward ? '下一条报价' : '上一条报价'),
             onPressed: (forward ? index == points.length - 1 : index == 0)
                 ? null
                 : () => setState(() => _active = index + (forward ? 1 : -1)),
@@ -61,11 +63,16 @@ class _TimeChartState extends State<_TimeChart> {
       final change =
           '$sign${instrument.format(delta)}  $sign${(100 * delta / points.first.price).toStringAsFixed(instrument.forex ? 4 : 3)}%';
       final when = _active == null
-          ? '最新'
+          ? tr('最新')
           : stamp(point.time, 16).substring(instrument.domestic ? 5 : 11);
       final details = instrument.domestic
-          ? '${stamp(point.time, 16).substring(11)}  价 ${instrument.format(point.price)}  量 ${point.volume}手  仓 ${point.interest ?? "--"}手'
-          : '$when  ${instrument.format(point.price)}   较首价  $change';
+          ? tr('{0}  价 {1}  量 {2}手  仓 {3}手', [
+              stamp(point.time, 16).substring(11),
+              instrument.format(point.price),
+              point.volume,
+              point.interest ?? '--'
+            ])
+          : '$when  ${instrument.format(point.price)}   ${tr('较首价')}  $change';
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
           Expanded(
@@ -88,7 +95,7 @@ class _TimeChartState extends State<_TimeChart> {
                 width: 26,
                 height: 28,
                 child: IconButton(
-                  tooltip: sidebar ? '收起分钟明细' : '展开分钟明细',
+                  tooltip: tr(sidebar ? '收起分钟明细' : '展开分钟明细'),
                   onPressed: () => setState(() => _side = !_side),
                   padding: EdgeInsets.zero,
                   icon: Icon(sidebar ? Icons.last_page : Icons.first_page,
@@ -106,12 +113,21 @@ class _TimeChartState extends State<_TimeChart> {
                   onHorizontalDragUpdate: (d) => focus(d.localPosition),
                   onLongPressMoveUpdate: (d) => focus(d.localPosition),
                   child: CustomPaint(
-                      painter: _Plot(instrument, points, point, length,
-                          _active != null)))),
+                      painter: _Plot(
+                          instrument,
+                          points,
+                          point,
+                          length,
+                          _active != null,
+                          tr,
+                          DefaultTextStyle.of(context)
+                              .style
+                              .fontFamilyFallback)))),
           if (sidebar)
             SizedBox(
                 width: sideWidth,
                 child: _MinuteTable(
+                    tr: tr,
                     instrument: instrument,
                     points: points,
                     quote: widget.snapshot!,
@@ -124,7 +140,10 @@ class _TimeChartState extends State<_TimeChart> {
 }
 
 class _Plot extends CustomPainter {
-  _Plot(this.instrument, this.points, this.focus, this.length, this.active);
+  _Plot(this.instrument, this.points, this.focus, this.length, this.active,
+      this.tr, this.fonts);
+  final ExampleLanguage tr;
+  final List<String>? fonts;
   final bool active;
   static const inset = 4.0;
   final Instrument instrument;
@@ -182,6 +201,7 @@ class _Plot extends CustomPainter {
             style: TextStyle(
                 color: color ?? const Color(0xff999999),
                 fontSize: 11.5,
+                fontFamilyFallback: fonts,
                 backgroundColor: Colors.white54)),
         textDirection: TextDirection.ltr,
       )..layout();
@@ -282,7 +302,7 @@ class _Plot extends CustomPainter {
     label(percent, w - 6, 1, color: up);
     label('-$percent', w - 6, height - 15, color: down);
     label(
-        '${points.first.previousClose == null ? '首' : '昨收'} ${instrument.format(reference)}',
+        '${tr(points.first.previousClose == null ? '首' : '昨收')} ${instrument.format(reference)}',
         6,
         height / 2 - 14);
     label('0.00%', w - 6, height / 2 - 14);
@@ -301,9 +321,9 @@ class _Plot extends CustomPainter {
             ..style = PaintingStyle.fill);
     }
     if (volume) {
-      label('量(手) $maxVol', 0, height);
+      label('${tr('量(手)')} $maxVol', 0, height);
       if (focus.average != null) {
-        label('均价 ${instrument.format(focus.average)}', w - 4, height,
+        label('${tr('均价')} ${instrument.format(focus.average)}', w - 4, height,
             color: const Color(0xffff9a00));
       }
     }
@@ -311,6 +331,8 @@ class _Plot extends CustomPainter {
 
   @override
   bool shouldRepaint(_Plot old) =>
+      old.tr != tr ||
+      old.fonts != fonts ||
       old.points != points ||
       old.focus != focus ||
       old.active != active ||
@@ -321,13 +343,15 @@ class _Plot extends CustomPainter {
 /// position opening/closing flags are present in this public response.
 class _MinuteTable extends StatelessWidget {
   const _MinuteTable(
-      {required this.instrument,
+      {required this.tr,
+      required this.instrument,
       required this.points,
       required this.quote,
       required this.active,
       required this.onSelect});
   final Instrument instrument;
   final List<MinutePrice> points;
+  final ExampleLanguage tr;
   final Future<FuturesQuote> quote;
   final int? active;
   final ValueChanged<int> onSelect;
@@ -365,14 +389,14 @@ class _MinuteTable extends StatelessWidget {
                 final snap = state.data;
                 if (snap == null) return const SizedBox.shrink();
                 return Column(children: [
-                  _note('快照 ${stamp(snap.time, 19).substring(11)}'),
+                  _note('${tr('快照')} ${stamp(snap.time, 19).substring(11)}'),
                   for (final bid in [false, true])
                     Builder(builder: (_) {
                       final entry = snap.depth(bid, 1);
                       return SizedBox(
                           height: 19,
                           child: _row(
-                              bid ? '买1' : '卖1',
+                              tr(bid ? '买{0}' : '卖{0}', [1]),
                               instrument.format(entry?.$1),
                               entry?.$2.toString() ?? '--',
                               color: entry == null
@@ -385,7 +409,7 @@ class _MinuteTable extends StatelessWidget {
           Container(
               color: const Color(0xfff4f4f4),
               height: 23,
-              child: _row('分钟', '价格', '量/手')),
+              child: _row(tr('分钟'), tr('价格'), tr('量/手'))),
           Expanded(
               child: ListView.builder(
                   primary: false,

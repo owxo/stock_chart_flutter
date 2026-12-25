@@ -197,6 +197,7 @@ void _showStudySheet(
 }) {
   final wide =
       context.getInheritedWidgetOfExactType<CandlestickWideScope>() != null;
+  final tr = chart._tr;
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -205,125 +206,139 @@ void _showStudySheet(
     barrierColor: const Color(0x99000000),
     shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(12))),
-    builder: (sheetContext) => StatefulBuilder(
-      builder: (context, repaint) {
-        Widget choices<T extends Enum>(String title, T active, List<T> items,
-            String Function(T) label, ValueChanged<T> select) {
-          return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(title,
-                    style: const TextStyle(
-                        fontSize: 16, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 12),
-                LayoutBuilder(builder: (context, constraints) {
-                  final columns = constraints.maxWidth < 254 ? 2 : 3;
-                  final width =
-                      (constraints.maxWidth - (columns - 1) * 8) / columns;
-                  return Wrap(spacing: 8, runSpacing: 8, children: [
-                    for (final item in items)
-                      SizedBox(
-                        width: width,
-                        height: 36,
-                        child: Semantics(
-                          selected: active == item,
-                          child: TextButton(
-                            style: TextButton.styleFrom(
-                              backgroundColor: active == item
-                                  ? const Color(0xFFFFE9EA)
-                                  : const Color(0xFFF5F5F5),
-                              foregroundColor: active == item
-                                  ? const Color(0xFFFF2737)
-                                  : const Color(0xFF626262),
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(4)),
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 4),
-                              textStyle: const TextStyle(
-                                  fontSize: 14, fontWeight: FontWeight.w400),
+    builder: (sheetContext) => Directionality(
+        textDirection: tr.direction,
+        child: StatefulBuilder(
+          builder: (context, repaint) {
+            Widget choices<T extends Enum>(
+                String title,
+                T active,
+                List<T> items,
+                String Function(T) label,
+                ValueChanged<T> select) {
+              return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(tr(title),
+                        style: const TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 12),
+                    LayoutBuilder(builder: (context, constraints) {
+                      final columns = constraints.maxWidth < 254 ? 2 : 3;
+                      final width =
+                          (constraints.maxWidth - (columns - 1) * 8) / columns;
+                      return Wrap(spacing: 8, runSpacing: 8, children: [
+                        for (final item in items)
+                          SizedBox(
+                            width: width,
+                            height: 36,
+                            child: Semantics(
+                              selected: active == item,
+                              child: TextButton(
+                                style: TextButton.styleFrom(
+                                  backgroundColor: active == item
+                                      ? const Color(0xFFFFE9EA)
+                                      : const Color(0xFFF5F5F5),
+                                  foregroundColor: active == item
+                                      ? const Color(0xFFFF2737)
+                                      : const Color(0xFF626262),
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(4)),
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 4),
+                                  textStyle: const TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w400),
+                                ),
+                                onPressed: () {
+                                  onChange(() => select(item));
+                                  if (main) {
+                                    Navigator.pop(sheetContext);
+                                  } else {
+                                    repaint(() {});
+                                  }
+                                },
+                                child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(tr(label(item)))),
+                              ),
                             ),
-                            onPressed: () {
-                              onChange(() => select(item));
-                              if (main) {
-                                Navigator.pop(sheetContext);
-                              } else {
-                                repaint(() {});
-                              }
-                            },
-                            child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(label(item))),
                           ),
-                        ),
-                      ),
+                      ]);
+                    }),
                   ]);
-                }),
-              ]);
-        }
+            }
 
-        final available = [
-          if (chart.showVolume) _SubStudy.volume,
-          if (chart.indicatorLabel?.startsWith('MACD') == true) _SubStudy.macd,
-          _SubStudy.kdj,
-          _SubStudy.rsi,
-          _SubStudy.wr,
-        ];
-        String subLabel(_SubStudy item) =>
-            item == _SubStudy.volume ? chart.volumeLabel : item.label;
-        return SafeArea(
-          top: false,
-          child: DefaultTextStyle(
-            style: const TextStyle(color: Color(0xFF292929), fontSize: 14),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              SizedBox(
-                height: 64,
-                width: double.infinity,
-                child: Stack(alignment: Alignment.center, children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 52),
-                    child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(main ? 'K线主图快捷设置' : 'K线指标切换',
-                            style: const TextStyle(
-                                fontSize: 18, fontWeight: FontWeight.w600))),
+            final available = [
+              if (chart.showVolume) _SubStudy.volume,
+              if (chart.indicatorLabel?.startsWith('MACD') == true)
+                _SubStudy.macd,
+              _SubStudy.kdj,
+              _SubStudy.rsi,
+              _SubStudy.wr,
+            ];
+            String subLabel(_SubStudy item) =>
+                item == _SubStudy.volume ? chart.volumeLabel : item.label;
+            return SafeArea(
+              top: false,
+              child: DefaultTextStyle(
+                style: const TextStyle(color: Color(0xFF292929), fontSize: 14),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  SizedBox(
+                    height: 64,
+                    width: double.infinity,
+                    child: Stack(alignment: Alignment.center, children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 52),
+                        child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(tr(main ? 'K线主图快捷设置' : 'K线指标切换'),
+                                style: const TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w600))),
+                      ),
+                      Positioned(
+                          right: 4,
+                          child: IconButton(
+                            tooltip: tr('关闭'),
+                            onPressed: () => Navigator.pop(sheetContext),
+                            icon: const Icon(Icons.close,
+                                color: Color(0xFF999999)),
+                          )),
+                    ]),
                   ),
-                  Positioned(
-                      right: 4,
-                      child: IconButton(
-                        tooltip: '关闭',
-                        onPressed: () => Navigator.pop(sheetContext),
-                        icon: const Icon(Icons.close, color: Color(0xFF999999)),
-                      )),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+                      child: Column(children: [
+                        if (main)
+                          choices(
+                              '主图指标',
+                              studies.main,
+                              _MainStudy.values,
+                              (item) => item.label,
+                              (item) => studies.main = item)
+                        else ...[
+                          if (chart.showVolume) ...[
+                            choices('第一副图', studies.first, available, subLabel,
+                                (item) => studies.first = item),
+                            const SizedBox(height: 24),
+                          ],
+                          if (!wide || !chart.showVolume)
+                            choices(
+                                chart.showVolume ? '第二副图' : '第一副图',
+                                studies.second,
+                                available,
+                                subLabel,
+                                (item) => studies.second = item),
+                        ],
+                      ]),
+                    ),
+                  ),
                 ]),
               ),
-              Flexible(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-                  child: Column(children: [
-                    if (main)
-                      choices('主图指标', studies.main, _MainStudy.values,
-                          (item) => item.label, (item) => studies.main = item)
-                    else ...[
-                      if (chart.showVolume) ...[
-                        choices('第一副图', studies.first, available, subLabel,
-                            (item) => studies.first = item),
-                        const SizedBox(height: 24),
-                      ],
-                      if (!wide || !chart.showVolume)
-                        choices(
-                            chart.showVolume ? '第二副图' : '第一副图',
-                            studies.second,
-                            available,
-                            subLabel,
-                            (item) => studies.second = item),
-                    ],
-                  ]),
-                ),
-              ),
-            ]),
-          ),
-        );
-      },
-    ),
+            );
+          },
+        )),
   );
 }

@@ -22,6 +22,7 @@ extension _ExpandedMarketQuote on _TencentStockChartPageState {
     final loader = aShare || isBond ? widget.loadQuoteFundamentals : null;
     return _DetailPanel(
         key: ValueKey((_symbol, day, loader)),
+        tr: _tr,
         symbol: _symbol,
         day: day,
         last: quote.last,
@@ -65,8 +66,8 @@ extension _ExpandedMarketQuote on _TencentStockChartPageState {
               quote.volumeRatio == null ? null : quote.volumeRatio! - 1);
           _QuoteField shareCount(String label, double? shares) => _field(
               label,
-              shares != null && shares >= 1e10 && shares < 1e12
-                  ? '${(shares / 1e8).toStringAsFixed(1)}亿'
+              _tr.isCjk && shares != null && shares >= 1e10 && shares < 1e12
+                  ? '${(shares / 1e8).toStringAsFixed(1)}${_tr('亿')}'
                   : _compactQuote(shares));
           final float = shareCount('流通股', quote.floatShares);
           final floatValue = count('流通值', quote.floatMarketCap);
@@ -131,8 +132,11 @@ extension _ExpandedMarketQuote on _TencentStockChartPageState {
                 ),
                 (
                   _field('转股起始日', date(bond.conversionStart)),
-                  _field('期限',
-                      bond.termYears == null ? '--' : '${bond.termYears}年')
+                  _field(
+                      '期限',
+                      bond.termYears == null
+                          ? '--'
+                          : _tr('{0}年', [bond.termYears]))
                 ),
                 (
                   _field('最新债券评级', bond.rating ?? '--'),
@@ -267,6 +271,7 @@ extension _ExpandedMarketQuote on _TencentStockChartPageState {
 class _DetailPanel extends StatefulWidget {
   const _DetailPanel(
       {super.key,
+      required this.tr,
       required this.symbol,
       required this.day,
       required this.last,
@@ -275,6 +280,7 @@ class _DetailPanel extends StatefulWidget {
       required this.name,
       required this.currency});
 
+  final ChartStrings tr;
   final String symbol, name, currency;
   final DateTime day;
   final double? last;
@@ -294,6 +300,7 @@ class _DetailPanelState extends State<_DetailPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final tr = widget.tr;
     return FutureBuilder<QuoteFundamentals?>(
       future: _future,
       builder: (context, result) {
@@ -302,12 +309,12 @@ class _DetailPanelState extends State<_DetailPanel> {
             data?.reportDate?.isAfter(widget.day) == true ? null : data;
         final rows = widget.rows(usable, _price == widget.last);
         final currency = switch (widget.currency) {
-          'GBX' => '便士 (GBX)',
-          'USD' => '美元 (\$)',
-          'HKD' => '港元 (HKD)',
-          'JPY' => '日元 (JPY)',
-          'KRW' => '韩元 (KRW)',
-          'GBP' => '英镑 (GBP)',
+          'GBX' => tr('便士 (GBX)'),
+          'USD' => tr('美元 (\$)'),
+          'HKD' => tr('港元 (HKD)'),
+          'JPY' => tr('日元 (JPY)'),
+          'KRW' => tr('韩元 (KRW)'),
+          'GBP' => tr('英镑 (GBP)'),
           '' || 'CNY' => '',
           _ => widget.currency
         };
@@ -321,25 +328,25 @@ class _DetailPanelState extends State<_DetailPanel> {
                 children: [
                   const Divider(
                       height: 1, thickness: .66, color: Color(0xffeeeeee)),
-                  const SizedBox(
+                  SizedBox(
                       height: 47,
                       child: Align(
                           alignment: Alignment.centerLeft,
-                          child: Text('行情数据',
-                              style: TextStyle(
+                          child: Text(tr('行情数据'),
+                              style: const TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w600,
                                   color: _marketInk)))),
                   for (final (left, right) in rows)
                     Row(children: [
-                      Expanded(child: _detailCell(left)),
+                      Expanded(child: _detailCell(left, tr)),
                       const SizedBox(width: 23.5),
-                      Expanded(child: _detailCell(right)),
+                      Expanded(child: _detailCell(right, tr)),
                     ]),
                   if (widget.name.isNotEmpty) ...[
                     const SizedBox(height: 9),
                     Row(children: [
-                      const Text('证券简称', style: _detailLabel),
+                      Text(tr('证券简称'), style: _detailLabel),
                       const SizedBox(width: 16),
                       Expanded(
                           child: FittedBox(
@@ -355,7 +362,8 @@ class _DetailPanelState extends State<_DetailPanel> {
                   if (currency.isNotEmpty)
                     Padding(
                         padding: const EdgeInsets.only(top: 8),
-                        child: Text('注：币种$currency', style: _detailLabel)),
+                        child: Text(tr('注：币种{0}', [currency]),
+                            style: _detailLabel)),
                 ]),
           ),
         );
@@ -389,61 +397,69 @@ const _detailHelp = {
   '溢价率': [('溢价率', '基金成交价相对盘中参考净值的变动百分比。负数表示折价。')],
 };
 
-Future<void> _explainQuote(BuildContext context, List<(String, String)> rows) =>
+Future<void> _explainQuote(
+        BuildContext context, List<(String, String)> rows, ChartStrings tr) =>
     showDialog<void>(
       context: context,
       barrierColor: const Color(0x99000000),
-      builder: (context) => Dialog(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-        child: SizedBox(
-          width: 312,
-          child: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(children: [
-                  for (final row in rows) ...[
-                    if (row != rows.first) const SizedBox(height: 16),
-                    Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                              flex: 9,
-                              child: Text(row.$1,
-                                  style: _detailLabel.copyWith(height: 1.23))),
-                          const SizedBox(width: 8),
-                          Expanded(
-                              flex: 16,
-                              child: Text(row.$2,
-                                  style: _detailLabel.copyWith(
-                                      height: 1.23, color: _marketInk))),
-                        ]),
-                  ],
+      builder: (context) => Directionality(
+          textDirection: tr.direction,
+          child: Dialog(
+            backgroundColor: Colors.white,
+            surfaceTintColor: Colors.transparent,
+            insetPadding:
+                const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+            child: SizedBox(
+              width: 312,
+              child: SingleChildScrollView(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(children: [
+                      for (final row in rows) ...[
+                        if (row != rows.first) const SizedBox(height: 16),
+                        Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                  flex: 9,
+                                  child: Text(tr(row.$1),
+                                      style:
+                                          _detailLabel.copyWith(height: 1.23))),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                  flex: 16,
+                                  child: Text(tr(row.$2),
+                                      style: _detailLabel.copyWith(
+                                          height: 1.23, color: _marketInk))),
+                            ]),
+                      ],
+                    ]),
+                  ),
+                  const Divider(
+                      height: 1, thickness: .6, color: Color(0xffeeeeee)),
+                  InkWell(
+                      onTap: () => Navigator.of(context).pop(),
+                      child: SizedBox(
+                          height: 42,
+                          child: Center(
+                              child: Text(tr('我知道了'),
+                                  style: const TextStyle(
+                                      fontSize: 18, color: _marketInk))))),
                 ]),
               ),
-              const Divider(height: 1, thickness: .6, color: Color(0xffeeeeee)),
-              InkWell(
-                  onTap: () => Navigator.of(context).pop(),
-                  child: const SizedBox(
-                      height: 42,
-                      child: Center(
-                          child: Text('我知道了',
-                              style: TextStyle(
-                                  fontSize: 18, color: _marketInk))))),
-            ]),
-          ),
-        ),
-      ),
+            ),
+          )),
     );
 
-Widget _detailCell(_QuoteField? field) {
+Widget _detailCell(_QuoteField? field, ChartStrings tr) {
   if (field == null) return const SizedBox.shrink();
   final help = _detailHelp[field.label];
-  final split = field.label.indexOf('(');
-  final label = split < 0 ? field.label : field.label.substring(0, split);
+  final title = tr(field.label);
+  final split = title.indexOf('(');
+  final label = split < 0 ? title : title.substring(0, split);
   final isPercent = field.value.endsWith('%');
   final number = isPercent
       ? field.value.substring(0, field.value.length - 1)
@@ -462,7 +478,7 @@ Widget _detailCell(_QuoteField? field) {
                   if (split >= 0)
                     Padding(
                         padding: const EdgeInsets.only(left: 1, bottom: 4),
-                        child: Text(field.label.substring(split),
+                        child: Text(title.substring(split),
                             style: _detailLabel.copyWith(fontSize: 8))),
                   if (help != null)
                     const Icon(Icons.help_outline,
@@ -474,25 +490,27 @@ Widget _detailCell(_QuoteField? field) {
             child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerRight,
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text(number,
-                      style: _panelNumber.copyWith(
-                          color: color,
-                          fontSize: 16,
-                          letterSpacing: isPercent ? 0 : .3)),
-                  if (isPercent)
-                    Text('%',
-                        style: TextStyle(
-                            color: color,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500)),
-                ]))),
+                child: Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Text(number,
+                          style: _panelNumber.copyWith(
+                              color: color,
+                              fontSize: 16,
+                              letterSpacing: isPercent ? 0 : .3)),
+                      if (isPercent)
+                        Text('%',
+                            style: TextStyle(
+                                color: color,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w500)),
+                    ])))),
       ]));
   if (help == null) return cell;
   return Builder(
       builder: (context) => Semantics(
           button: true,
-          label: '${field.label}说明',
-          child:
-              InkWell(onTap: () => _explainQuote(context, help), child: cell)));
+          label: tr('{0}说明', [title]),
+          child: InkWell(
+              onTap: () => _explainQuote(context, help, tr), child: cell)));
 }

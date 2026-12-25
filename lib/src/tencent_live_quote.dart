@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart' show DateUtils;
+import 'chart_strings.dart';
 import 'tencent_quote_data_source.dart';
 
 /// A comparison only. Neither response is allowed to supply missing fields
@@ -47,6 +48,7 @@ LiveQuoteComparison? compareLiveQuote({
   TencentCandle? bar,
   TencentMinutePoint? minute,
   String? precisionNotice,
+  ChartStrings tr = ChartStrings.zh,
 }) {
   final market = TencentMarket.of(symbol);
   bool trading(TencentSnapshot q) =>
@@ -81,9 +83,9 @@ LiveQuoteComparison? compareLiveQuote({
       return null;
     }
     source = switch (period) {
-      'day' => '日K末根',
-      'week' => '周K末根',
-      'month' => '月K末根',
+      'day' => tr('日K末根'),
+      'week' => tr('周K末根'),
+      'month' => tr('月K末根'),
       _ => throw ArgumentError.value(period),
     };
     second = clock(attached.time);
@@ -100,7 +102,7 @@ LiveQuoteComparison? compareLiveQuote({
       minute.hasPrice &&
       !minute.isReference &&
       (minute.cumulativeVolume ?? 0) > 0) {
-    source = '分时';
+    source = tr('分时');
     second = clock(minute.time).substring(0, 5);
     last = minute.value;
     otherPrice = last.toStringAsFixed(minute.priceDecimals);
@@ -111,15 +113,20 @@ LiveQuoteComparison? compareLiveQuote({
   final priceDiff = quote.last != last;
   final volumeDiff = total != shares;
   final suffix = first == second && volumeDiff
-      ? ' · 同秒量不同'
+      ? tr(' · 同秒量不同')
       : !priceDiff && volumeDiff
-          ? ' · 当日量不同'
+          ? tr(' · 当日量不同')
           : '';
   final notice = precisionNotice == null ? '' : ' · $precisionNotice';
   return (
-    label: '快照 $first $price · $source $second $otherPrice$suffix$notice',
-    details: '快照 $first　$price ${quote.currency}　当日 ${total.toStringAsFixed(0)} 股\n'
-        '$source $second　$otherPrice ${quote.currency}　当日 ${shares.toStringAsFixed(0)} 股$notice',
+    label:
+        '${tr('快照')} $first $price · $source $second $otherPrice$suffix$notice',
+    details: '${tr('快照')} $first　$price ${quote.currency}　${tr('当日 {0} 股', [
+          total.toStringAsFixed(0)
+        ])}\n'
+        '$source $second　$otherPrice ${quote.currency}　${tr('当日 {0} 股', [
+          shares.toStringAsFixed(0)
+        ])}$notice',
     different: priceDiff || volumeDiff || precisionNotice != null,
     recheck: newer && priceDiff,
   );

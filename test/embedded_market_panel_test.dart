@@ -161,6 +161,72 @@ void main() {
     }, symbol: 'sz399006');
   });
 
+  testWidgets('English depth, trade statistics and tape keep lots and sides',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 700));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    Future<void> show(Locale locale) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Center(
+            child: TencentStockChartPage.embedded(
+          symbol: _symbol,
+          locale: locale,
+          autoRefreshSeconds: 0,
+        )),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tap(String text) async {
+      await tester.tap(find.text(text));
+      await tester.pumpAndSettle();
+    }
+
+    await http.runWithClient(() async {
+      try {
+        await show(const Locale('en', 'US'));
+        expect(find.text('Ask 5'), findsOneWidget);
+        expect(find.text('Bid 5'), findsOneWidget);
+        expect(
+            find.byTooltip('09:32:01  12.10  Buy  2121 lots'), findsOneWidget);
+        await tap('Trades');
+        expect(find.text('Active vol (lots)'), findsOneWidget);
+        await tap('Latest 20');
+        expect(find.textContaining('21125 lots'), findsOneWidget);
+        expect(find.textContaining('XL ≥ 500 lots'), findsOneWidget);
+        await tester.tap(find.byTooltip('Close'));
+        await tester.pumpAndSettle();
+        await tap('Side');
+        expect(find.text('Vol (lots)'), findsOneWidget);
+        await tap('Depth');
+        await tap('Details');
+        expect(find.text('Ask 1'), findsOneWidget);
+        expect(find.text('Bid 1'), findsOneWidget);
+        expect(find.text('Bid 5'), findsNothing);
+        await tap('View trades');
+        expect(find.text('Volume (lots)'), findsOneWidget);
+        expect(find.text('<1 lot'), findsOneWidget);
+        await tap('Trade time');
+        expect(find.text('Jump to'), findsOneWidget);
+        expect(find.text('09:31'), findsOneWidget);
+        await tap('Cancel');
+        await tester.tap(find.byTooltip('Pause updates'));
+        await tester.pumpAndSettle();
+        await show(const Locale('zh', 'HK'));
+        expect(find.text('逐筆明細'), findsOneWidget);
+        expect(find.textContaining('已暫停'), findsOneWidget);
+        expect(find.text('09:32:01'), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.text('買1'), findsOneWidget);
+        expect(find.text('查看逐筆明細'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    }, () => MockClient(_quotes));
+  });
+
   testWidgets('Embedded depth, best levels and latest-at-bottom paging',
       (tester) async {
     await _run(tester, () async {

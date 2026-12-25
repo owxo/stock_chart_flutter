@@ -1,6 +1,6 @@
 name: stock_chart_flutter_example
 description: Example app for stock_chart_flutter.
-version: 0.2.0+1
+version: 0.2.1+2
 publish_to: none
 
 environment:
@@ -24,8 +24,31 @@ flutter:
   uses-material-design: true
   assets:
     - assets/fonts/OFL.txt
+    - assets/fonts/NotoSans-OFL.txt
+    - assets/fonts/NotoSansThai-OFL.txt
+    - assets/fonts/NotoSansArabic-OFL.txt
+    - assets/fonts/NotoSansDevanagari-OFL.txt
+    - assets/fonts/NotoSansHebrew-OFL.txt
     - assets/overseas/
   fonts:
+    - family: ChartGreek
+      fonts:
+        - asset: assets/fonts/ChartGreek.ttf
     - family: ChartChinese
       fonts:
         - asset: assets/fonts/ChartChinese.ttf
+    - family: ChartKorean
+      fonts:
+        - asset: assets/fonts/ChartKorean.ttf
+    - family: ChartThai
+      fonts:
+        - asset: assets/fonts/ChartThai.ttf
+    - family: ChartArabic
+      fonts:
+        - asset: assets/fonts/ChartArabic.ttf
+    - family: ChartDevanagari
+      fonts:
+        - asset: assets/fonts/ChartDevanagari.ttf
+    - family: ChartHebrew
+      fonts:
+        - asset: assets/fonts/ChartHebrew.ttf

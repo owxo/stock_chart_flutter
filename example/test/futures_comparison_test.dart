@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:stock_chart_flutter/stock_chart_flutter.dart';
+import 'package:stock_chart_flutter_example/example_language.dart';
 import 'package:stock_chart_flutter_example/futures_comparison.dart';
 import 'package:stock_chart_flutter_example/futures_data.dart';
 import 'package:stock_chart_flutter_example/futures_instrument.dart';
@@ -141,6 +142,66 @@ void main() {
                     200);
               }
               return http.Response(series(['2026-12-24']), 200);
+            }));
+  });
+  testWidgets(
+      'Changing language keeps futures quotes, selected minute, book and period',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var requests = 0;
+    Future<void> show(ExampleLanguage language) async {
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+              body: SingleChildScrollView(
+                  child: FuturesComparison(language: language)))));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+
+    await http.runWithClient(() async {
+      await show(ExampleLanguage.zh);
+      await tester.tap(find.text('14:02'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('卖1 2971'));
+      await tester.pumpAndSettle();
+      await show(ExampleLanguage.en);
+      expect(find.textContaining('14:02  Price 2972'), findsOneWidget);
+      expect(find.textContaining('Open interest 1832935'), findsOneWidget);
+      expect(find.text('536.70K', findRichText: true), findsOneWidget);
+      expect(find.byTooltip('Refresh futures'), findsOneWidget);
+      expect(requests, 2);
+
+      await tester.tap(find.text('5m'));
+      await tester.pumpAndSettle();
+      for (final (language, period, interest) in [
+        (ExampleLanguage.hant, '5分K', '持倉 1832935手'),
+        (ExampleLanguage.ja, '5分足', '建玉 1832935枚'),
+        (ExampleLanguage.ko, '5분봉', '미결제 1832935계약'),
+        (ExampleLanguage.zh, '5分K', '持仓 1832935手')
+      ]) {
+        await show(language);
+        expect(find.text(period), findsOneWidget);
+        expect(find.textContaining(interest), findsOneWidget);
+        final chart = tester.widget<StockCandlestickChart>(
+            find.byWidgetPredicate((w) => w is StockCandlestickChart));
+        expect(chart.locale, language.locale);
+        expect(chart.data.single.time.minute, 5);
+        expect(requests, 3);
+      }
+    },
+        () => MockClient((r) async {
+              requests++;
+              if (r.url.host == 'futsseapi.eastmoney.com') {
+                return http.Response(quote, 200);
+              }
+              if (r.url.path.endsWith('getMinLine')) {
+                return http.Response(
+                    'var _k=([["14:02","2972","2966.210","1734","1831964","2958","2026-12-25"],["14:03","2972","2966.213","204","1831927"]]);',
+                    200);
+              }
+              return http.Response(series(['2026-12-25 14:05:00']), 200);
             }));
   });
   testWidgets(
@@ -283,14 +344,17 @@ void main() {
     addTearDown(tester.view.reset);
     await http.runWithClient(() async {
       for (final symbol in ['CL', 'USDCNH']) {
-        Future<void> show(bool visible) async {
+        Future<void> show(bool visible,
+            {ExampleLanguage language = ExampleLanguage.zh}) async {
           await tester.pumpWidget(MaterialApp(
               home: Scaffold(
                   body: SingleChildScrollView(
                       child: FuturesComparison(
-                          symbol: symbol, showQuoteHeader: visible)))));
+                          symbol: symbol,
+                          language: language,
+                          showQuoteHeader: visible)))));
           await tester.pumpAndSettle();
-          _checkSeparator(tester, visible);
+          if (language == ExampleLanguage.zh) _checkSeparator(tester, visible);
         }
 
         await show(false);
@@ -320,6 +384,14 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byWidgetPredicate((w) => w is StockCandlestickChart),
             findsOneWidget);
+        await show(true, language: ExampleLanguage.en);
+        expect(find.text(symbol == 'CL' ? 'USD/bbl' : 'CNH per USD'),
+            findsOneWidget);
+        expect(
+            find.textContaining(symbol == 'CL' ? 'Daily as of' : '15m as of'),
+            findsOneWidget);
+        expect(find.textContaining('Beijing time'), findsWidgets);
+        expect(find.byTooltip('Refresh quote'), findsOneWidget);
         expect(tester.takeException(), isNull);
       }
     },

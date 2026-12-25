@@ -59,15 +59,22 @@ Future<void> _checkReference(
     return http.Response(jsonEncode({'data': data}), 200);
   }
 
+  Future<void> showChart([Locale? locale]) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Center(
+        child: SizedBox(
+          width: 390,
+          child:
+              TencentStockChartPage.embedded(symbol: _symbol, locale: locale),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+  }
+
   await http.runWithClient(() async {
     try {
-      await tester.pumpWidget(const MaterialApp(
-        home: Center(
-            child: SizedBox(
-                width: 390,
-                child: TencentStockChartPage.embedded(symbol: _symbol))),
-      ));
-      await tester.pumpAndSettle();
+      await showChart();
       await tester.tap(find.text('五日'));
       await tester.pumpAndSettle();
       final price = find.textContaining('最新: 12.08');
@@ -75,6 +82,17 @@ Future<void> _checkReference(
       final legend = tester.widget<Text>(price).textSpan!.toPlainText();
       if (showChange) {
         expect(legend, matches(RegExp(r'最新: 12\.08\s+0\.38\s+3\.25%')));
+        // The legend reads right to left, but each number keeps its own sign and unit.
+        for (final code in ['ar', 'he']) {
+          await showChart(Locale(code));
+          final amount = find.text('0.38');
+          final rate = find.text('3.25%');
+          expect(tester.widget<Text>(rate).textDirection, TextDirection.ltr);
+          expect(tester.getCenter(rate).dy,
+              closeTo(tester.getCenter(amount).dy, 0.5));
+          expect(tester.getRect(rate).right,
+              lessThan(tester.getRect(amount).left));
+        }
       } else {
         expect(legend, isNot(contains('%')));
       }

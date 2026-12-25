@@ -8,6 +8,7 @@ import 'package:stock_chart_flutter/stock_chart_flutter.dart';
 import 'package:stock_chart_flutter/src/stock_candlestick_chart.dart'
     show CandlestickChartWithPanes;
 
+import 'example_language.dart';
 import 'overseas_data.dart';
 
 const _theme = StockChartTheme(
@@ -40,7 +41,11 @@ enum _Period {
 
 class OverseasChart extends StatefulWidget {
   const OverseasChart(
-      {super.key, required this.symbol, this.showQuoteHeader = false});
+      {super.key,
+      required this.symbol,
+      this.showQuoteHeader = false,
+      this.language = ExampleLanguage.zh});
+  final ExampleLanguage language;
   final bool showQuoteHeader;
   final String symbol;
 
@@ -49,6 +54,7 @@ class OverseasChart extends StatefulWidget {
 }
 
 class _OverseasChartState extends State<OverseasChart> {
+  ExampleLanguage get tr => widget.language;
   final _requests = <OverseasFeed, Future<OverseasSeries>>{};
   _Period _period = _Period.minute;
   OverseasSession _session = OverseasSession.post;
@@ -83,12 +89,14 @@ class _OverseasChartState extends State<OverseasChart> {
                                   color: const Color(0xffffeeee),
                                   borderRadius: BorderRadius.circular(3))
                               : null,
-                          child: Text(title,
-                              style: TextStyle(
-                                  fontSize: small ? 13 : 15,
-                                  color: selected
-                                      ? _theme.bullColor
-                                      : Colors.black87)))),
+                          child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(tr(title),
+                                  style: TextStyle(
+                                      fontSize: small ? 13 : 15,
+                                      color: selected
+                                          ? _theme.bullColor
+                                          : Colors.black87))))),
                   if (selected && !small)
                     Positioned(
                         bottom: 0,
@@ -156,7 +164,7 @@ class _OverseasChartState extends State<OverseasChart> {
             SizedBox(
                 width: 38,
                 child: IconButton(
-                    tooltip: '刷新行情',
+                    tooltip: tr('刷新行情'),
                     icon: const Icon(Icons.refresh, size: 19),
                     onPressed: _refresh))
           ])),
@@ -172,13 +180,26 @@ class _OverseasChartState extends State<OverseasChart> {
             ])),
       Expanded(
           child: snapshot.hasError
-              ? _empty('行情加载失败')
+              ? _empty(tr('行情加载失败'))
               : series == null
                   ? const Center(child: CircularProgressIndicator.adaptive())
                   : last == null
-                      ? _empty(extended ? '暂无${session.label}数据' : '暂无行情数据')
+                      ? _empty(extended
+                          ? tr('暂无{0}数据', [tr(session.label)])
+                          : tr('暂无行情数据'))
                       : _result(series, session, points, bars, extended))
     ]);
+  }
+
+  String _quantity(double? volume) {
+    if (volume == null) return '--';
+    final text = tr.chart.compactThousands(volume) ??
+        (volume >= 1e8
+            ? '${(volume / 1e8).toStringAsFixed(2)}${tr('亿')}'
+            : volume >= 1e4
+                ? '${(volume / 1e4).toStringAsFixed(2)}${tr('万')}'
+                : volume.toStringAsFixed(0));
+    return '$text${tr.chart.unitSuffix('股')}';
   }
 
   Widget _header(OverseasQuote? quote, bool historical) {
@@ -202,38 +223,31 @@ class _OverseasChartState extends State<OverseasChart> {
         ? '--'
         : '${(100 * n / previous).toStringAsFixed(2)}%';
     final change = delta(price);
-    final volume = quote?.volume;
-    final quantity = volume == null
-        ? '--'
-        : volume >= 1e8
-            ? '${(volume / 1e8).toStringAsFixed(2)}亿股'
-            : volume >= 1e4
-                ? '${(volume / 1e4).toStringAsFixed(2)}万股'
-                : '${volume.toStringAsFixed(0)}股';
     final open = rounded(quote?.open);
     final index = widget.symbol == '^N225';
     return Semantics(
       label: quote == null
-          ? '暂无报价'
-          : '${historical ? "历史快照" : "可能延迟"} ${_date(quote.date)} 常规时段',
+          ? tr('暂无报价')
+          : '${tr(historical ? "历史快照" : "可能延迟")} ${_date(quote.date)} ${tr("常规时段")}',
       child: StockQuoteHeader(
         price: value(price),
         change: value(change),
         percent: percent(change),
         direction: change,
         fields: [
-          (label: '高', value: value(high), direction: delta(high)),
-          (label: '低', value: value(low), direction: delta(low)),
+          (label: tr('高'), value: value(high), direction: delta(high)),
+          (label: tr('低'), value: value(low), direction: delta(low)),
           (
-            label: !index && quote?.firstBarOpen == true ? '首开' : '开',
+            label: tr(!index && quote?.firstBarOpen == true ? '首开' : '开'),
             value: value(open),
             direction: delta(open)
           ),
-          if (!index) (label: '昨收', value: value(previous), direction: null),
-          (label: '量', value: quantity, direction: null),
+          if (!index)
+            (label: tr('昨收'), value: value(previous), direction: null),
+          (label: tr('量'), value: _quantity(quote?.volume), direction: null),
           if (!index)
             (
-              label: '振幅',
+              label: tr('振幅'),
               value: percent(high == null || low == null ? null : high - low),
               direction: null
             ),
@@ -249,9 +263,10 @@ class _OverseasChartState extends State<OverseasChart> {
     final captured = series.capturedAt;
     final headerNote =
         widget.showQuoteHeader && extended && session != OverseasSession.regular
-            ? ' · 顶栏为常规时段'
+            ? ' · ${tr("顶栏为常规时段")}'
             : '';
-    final note = series.missingDays.isEmpty ? headerNote : ' · 已跳过缺失或异常周期';
+    final note =
+        series.missingDays.isEmpty ? headerNote : ' · ${tr("已跳过缺失或异常周期")}';
     final decimals = widget.symbol == '005930.KS' ? 0 : 2;
     return Column(children: [
       if (captured != null)
@@ -270,15 +285,16 @@ class _OverseasChartState extends State<OverseasChart> {
                           child: FittedBox(
                               alignment: Alignment.centerLeft,
                               fit: BoxFit.scaleDown,
-                              child: Text('历史快照  ${date.substring(0, 10)}',
+                              child: Text(
+                                  '${tr("历史快照")}  ${date.substring(0, 10)}',
                                   style: const TextStyle(
                                       fontSize: 13,
                                       color: Color(0xff783d00),
                                       fontWeight: FontWeight.w600)))),
-                      const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 10),
-                          child: Text('重试联网',
-                              style: TextStyle(
+                      Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Text(tr('重试联网'),
+                              style: const TextStyle(
                                   fontSize: 13,
                                   color: Color(0xff8a4700),
                                   fontWeight: FontWeight.w600)))
@@ -288,6 +304,7 @@ class _OverseasChartState extends State<OverseasChart> {
               ? _candles(bars, decimals)
               : _MinuteChart(
                   key: ValueKey((_period, session)),
+                  tr: tr,
                   points: points,
                   series: series,
                   session: session,
@@ -300,7 +317,7 @@ class _OverseasChartState extends State<OverseasChart> {
           child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
-                  'Yahoo Finance · ${captured == null ? "可能延迟" : "历史回放"} · ${series.exchange} $date ${series.currency}$note',
+                  'Yahoo Finance · ${tr(captured == null ? "可能延迟" : "历史回放")} · ${tr(series.exchange)} $date ${series.currency == '点' ? tr('点') : series.currency}$note',
                   style: TextStyle(fontSize: 11, color: _theme.textColor))))
     ]);
   }
@@ -308,9 +325,9 @@ class _OverseasChartState extends State<OverseasChart> {
   Widget _empty(String title) => Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
         Text(title),
-        const Text('Yahoo Finance · 可能延迟',
-            style: TextStyle(color: Colors.grey, fontSize: 12)),
-        TextButton(onPressed: _refresh, child: const Text('重试'))
+        Text('Yahoo Finance · ${tr("可能延迟")}',
+            style: const TextStyle(color: Colors.grey, fontSize: 12)),
+        TextButton(onPressed: _refresh, child: Text(tr('重试')))
       ]));
 
   Widget _candles(List<CandleData> bars, int decimals) {
@@ -325,6 +342,7 @@ class _OverseasChartState extends State<OverseasChart> {
     }
     return CandlestickChartWithPanes(
         key: ValueKey(_period),
+        locale: tr.locale,
         embedded: true,
         data: bars,
         theme: _theme,
@@ -333,7 +351,7 @@ class _OverseasChartState extends State<OverseasChart> {
         showVolume:
             widget.symbol != '^N225' && bars.any((b) => (b.volume ?? 0) > 0),
         periodLabel: _period.label.replaceAll('K', '线'),
-        priceBasis: _period == _Period.day ? null : '日线合并',
+        priceBasis: _period == _Period.day ? null : tr('日线合并'),
         firstIndicator: dif,
         secondIndicator: dea,
         indicatorLabel: 'MACD 12/26/9 · DIF / DEA');
@@ -347,11 +365,13 @@ String _stamp(DateTime t) => '${_date(t)} ${_time(t)}';
 class _MinuteChart extends StatefulWidget {
   const _MinuteChart(
       {super.key,
+      required this.tr,
       required this.points,
       required this.series,
       required this.session,
       required this.decimals,
       required this.five});
+  final ExampleLanguage tr;
   final List<OverseasPoint> points;
   final OverseasSeries series;
   final OverseasSession session;
@@ -398,7 +418,8 @@ class _MinuteChartState extends State<_MinuteChart> {
                 Text('${current.price.toStringAsFixed(widget.decimals)}$change',
                     style: TextStyle(fontSize: 14, color: color)),
                 if ((current.volume ?? 0) > 0)
-                  Text('  ${current.volume!.toStringAsFixed(0)}股',
+                  Text(
+                      '  ${current.volume!.toStringAsFixed(0)}${widget.tr.chart.unitSuffix("股")}',
                       style: TextStyle(fontSize: 11, color: _theme.textColor))
               ]))),
       Expanded(child: LayoutBuilder(builder: (context, size) {
@@ -425,7 +446,8 @@ class _MinuteChartState extends State<_MinuteChart> {
             onLongPressMoveUpdate: (d) => select(d.localPosition),
             child: CustomPaint(
                 size: size.biggest,
-                painter: _MinutePainter(widget, axis, base, focus)));
+                painter: _MinutePainter(widget, axis, base, focus,
+                    DefaultTextStyle.of(context).style.fontFamilyFallback)));
       }))
     ]);
   }
@@ -492,7 +514,9 @@ class _Axis {
 }
 
 class _MinutePainter extends CustomPainter {
-  const _MinutePainter(this.chart, this.axis, this.base, this.focus);
+  const _MinutePainter(
+      this.chart, this.axis, this.base, this.focus, this.fonts);
+  final List<String>? fonts;
   final _MinuteChart chart;
   final _Axis axis;
   final double? base;
@@ -500,6 +524,7 @@ class _MinutePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final tr = chart.tr;
     final points = chart.points;
     final width = size.width;
     final maxVol = points.map((p) => p.volume ?? 0.0).reduce(math.max);
@@ -514,13 +539,18 @@ class _MinutePainter extends CustomPainter {
       ..color = _theme.gridColor
       ..strokeWidth = .5;
     void label(String text, double dx, double dy, Color color,
-        {double align = 0}) {
+        {double align = 0, double? maxWidth}) {
       final t = TextPainter(
           textDirection: TextDirection.ltr,
           text: TextSpan(
-              text: text, style: TextStyle(color: color, fontSize: 11)))
+              text: text,
+              style: TextStyle(
+                  color: color, fontSize: 11, fontFamilyFallback: fonts)))
         ..layout();
-      t.paint(canvas, Offset(dx - t.width * align, dy));
+      if (maxWidth == null || t.width <= maxWidth) {
+        t.paint(canvas, Offset(dx - t.width * align, dy));
+      }
+      t.dispose();
     }
 
     // On early-close days the regular session ends before 16:00. Only tint
@@ -534,9 +564,9 @@ class _MinutePainter extends CustomPainter {
           Paint()
             ..color = pre ? const Color(0xFFFFF8EE) : const Color(0xFFEFF9FD));
       if (right - left >= 48) {
-        label(w.session.label, (left + right) / 2, h - 32,
+        label(tr(w.session.label), (left + right) / 2, h - 32,
             pre ? const Color(0xff996725) : const Color(0xff527B92),
-            align: .5);
+            align: .5, maxWidth: right - left);
       }
     }
     final count = chart.five ? axis.labels.length : 4;
@@ -563,7 +593,7 @@ class _MinutePainter extends CustomPainter {
     }
     if (maxVol > 0) {
       canvas.drawLine(Offset(0, h + 20), Offset(width, h + 20), grid);
-      label('成交量（股）', 3, h + 21, _theme.textColor);
+      label(tr('成交量（{0}）', [tr('股')]), 3, h + 21, _theme.textColor);
     }
     final line = Paint()
       ..color = Colors.black
@@ -623,5 +653,5 @@ class _MinutePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_MinutePainter old) =>
-      old.chart != chart || old.focus != focus;
+      old.chart != chart || old.focus != focus || old.fonts != fonts;
 }

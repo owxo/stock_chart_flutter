@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:stock_chart_flutter/stock_chart_flutter.dart';
 
+import 'example_language.dart';
+import 'language_bar.dart';
 import 'quote_fundamentals.dart';
 import 'futures_comparison.dart';
 import 'hong_kong_sample.dart';
@@ -24,7 +26,7 @@ class PhoneComparisonApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
-        fontFamilyFallback: kIsWeb ? const ['ChartChinese'] : null,
+        fontFamilyFallback: kIsWeb ? exampleFonts : null,
         scaffoldBackgroundColor: const Color(0xFFF7F9FC),
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1F6FFF)),
       ),
@@ -138,6 +140,7 @@ class _ComparisonPage extends StatefulWidget {
 
 class _ComparisonPageState extends State<_ComparisonPage> {
   _Stock _stock = _Stock.pingAn;
+  ExampleLanguage _language = ExampleLanguage.zh;
   final _scroll = ScrollController();
   bool _alternate = false;
 
@@ -153,7 +156,9 @@ class _ComparisonPageState extends State<_ComparisonPage> {
       useSafeArea: true,
       isScrollControlled: true,
       backgroundColor: Colors.white,
-      builder: (context) => _StockPicker(selected: _stock),
+      builder: (context) => Directionality(
+          textDirection: _language.chart.direction,
+          child: _StockPicker(selected: _stock, tr: _language)),
     );
     if (!mounted || next == null || next == _stock) return;
     if (_scroll.hasClients) _scroll.jumpTo(0);
@@ -172,16 +177,20 @@ class _ComparisonPageState extends State<_ComparisonPage> {
     if (_stock.section == _Section.futures ||
         _stock.section == _Section.global) {
       return FuturesComparison(
-          symbol: _stock.symbol, showQuoteHeader: widget.showQuoteHeader);
+          language: _language,
+          symbol: _stock.symbol,
+          showQuoteHeader: widget.showQuoteHeader);
     }
     final alternate = _stock.alternate;
     if (_alternate && alternate != null) {
       return OverseasChart(
+          language: _language,
           key: ValueKey(alternate),
           symbol: alternate,
           showQuoteHeader: widget.showQuoteHeader);
     }
     return TencentStockChartPage.embedded(
+      locale: _language.locale,
       symbol: _stock.symbol,
       showQuoteHeader: widget.showQuoteHeader,
       loadQuoteFundamentals: fetchQuoteFundamentals,
@@ -219,45 +228,66 @@ class _ComparisonPageState extends State<_ComparisonPage> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
               child: Material(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(12),
                 clipBehavior: Clip.antiAlias,
-                child: ListTile(
-                  onTap: _choose,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                  title: Text(_stock.name,
-                      style: const TextStyle(
-                          fontSize: 17, fontWeight: FontWeight.w600)),
-                  subtitle: Wrap(spacing: 8, children: [
-                    Text(_stock.market),
-                    Text(_stock.symbol),
-                    if (_stock.useHistory && !_alternate) const Text('仅报价快照'),
-                  ]),
-                  subtitleTextStyle: Theme.of(context)
-                      .textTheme
-                      .bodySmall
-                      ?.copyWith(fontSize: 13, color: colors.onSurfaceVariant),
-                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                    if (_stock.alternate != null && _stock != _Stock.nikkei)
-                      TextButton(
-                          onPressed: _switchSource,
-                          style: TextButton.styleFrom(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 6),
-                              minimumSize: const Size(0, 40)),
-                          child: Text(_sourceAction,
-                              style: const TextStyle(fontSize: 13))),
-                    Text('切换品种',
-                        style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: colors.primary)),
-                    Icon(Icons.expand_more_rounded,
-                        color: colors.primary, size: 20),
-                  ]),
-                ),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Directionality(
+                      textDirection: _language.chart.direction,
+                      child: ListTile(
+                        onTap: _choose,
+                        minTileHeight: 64,
+                        minVerticalPadding: 6,
+                        contentPadding:
+                            const EdgeInsets.symmetric(horizontal: 14),
+                        title: Text(_stock.name,
+                            style: const TextStyle(
+                                fontSize: 17, fontWeight: FontWeight.w600)),
+                        subtitle: Wrap(spacing: 8, children: [
+                          Text(_language(_stock.market)),
+                          Text(_stock.symbol),
+                          if (_stock.useHistory && !_alternate)
+                            Text(_language('仅报价快照')),
+                        ]),
+                        subtitleTextStyle: Theme.of(context)
+                            .textTheme
+                            .bodySmall
+                            ?.copyWith(
+                                fontSize: 13, color: colors.onSurfaceVariant),
+                        trailing:
+                            Row(mainAxisSize: MainAxisSize.min, children: [
+                          if (_stock.alternate != null &&
+                              _stock != _Stock.nikkei)
+                            TextButton(
+                                onPressed: _switchSource,
+                                style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 6),
+                                    minimumSize: const Size(0, 40)),
+                                child: Text(_language(_sourceAction),
+                                    style: const TextStyle(fontSize: 13))),
+                          Text(_language('切换品种'),
+                              style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: colors.primary)),
+                          Icon(Icons.expand_more_rounded,
+                              color: colors.primary, size: 20),
+                        ]),
+                      )),
+                  const Divider(
+                      height: 1,
+                      indent: 12,
+                      endIndent: 12,
+                      color: Color(0xFFEDF0F5)),
+                  LanguageBar(
+                    selected: _language,
+                    onChanged: (language) =>
+                        setState(() => _language = language),
+                  ),
+                ]),
               ),
             ),
           ],
@@ -268,7 +298,8 @@ class _ComparisonPageState extends State<_ComparisonPage> {
 }
 
 class _StockPicker extends StatefulWidget {
-  const _StockPicker({required this.selected});
+  const _StockPicker({required this.selected, required this.tr});
+  final ExampleLanguage tr;
   final _Stock selected;
   @override
   State<_StockPicker> createState() => _StockPickerState();
@@ -298,7 +329,7 @@ class _StockPickerState extends State<_StockPicker> {
                                     : Colors.transparent))),
                     child: FittedBox(
                         fit: BoxFit.scaleDown,
-                        child: Text(section?.title ?? '全部',
+                        child: Text(widget.tr(section?.title ?? '全部'),
                             style: TextStyle(
                                 fontSize: 14,
                                 fontWeight:
@@ -322,12 +353,12 @@ class _StockPickerState extends State<_StockPicker> {
               padding: const EdgeInsets.fromLTRB(18, 6, 6, 4),
               child: Row(
                 children: [
-                  const Expanded(
-                      child: Text('切换品种',
-                          style: TextStyle(
+                  Expanded(
+                      child: Text(widget.tr('切换品种'),
+                          style: const TextStyle(
                               fontSize: 18, fontWeight: FontWeight.w600))),
                   IconButton(
-                      tooltip: '关闭',
+                      tooltip: widget.tr('关闭'),
                       onPressed: () => Navigator.pop(context),
                       icon: const Icon(Icons.close_rounded)),
                 ],
@@ -373,7 +404,12 @@ class _StockPickerState extends State<_StockPicker> {
           constraints: const BoxConstraints(minHeight: 48),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
           child: Row(children: [
-            SizedBox(width: 58, child: Text(stock.market, style: hint)),
+            SizedBox(
+                width: 58,
+                child: FittedBox(
+                    alignment: Alignment.centerLeft,
+                    fit: BoxFit.scaleDown,
+                    child: Text(widget.tr(stock.market), style: hint))),
             Expanded(
               child: Wrap(
                 alignment: WrapAlignment.spaceBetween,

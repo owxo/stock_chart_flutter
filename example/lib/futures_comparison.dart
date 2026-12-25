@@ -6,6 +6,7 @@ import 'package:stock_chart_flutter/src/stock_candlestick_chart.dart'
     show CandlestickChartWithPanes;
 import 'package:stock_chart_flutter/stock_chart_flutter.dart';
 
+import 'example_language.dart';
 import 'futures_data.dart';
 import 'futures_instrument.dart';
 
@@ -33,17 +34,35 @@ enum _Period {
   day('日K', 0),
   week('周K', 0),
   month('月K', 0),
-  one('1分K', 1),
-  five('5分K', 5),
-  fifteen('15分K', 15),
-  thirty('30分K', 30),
-  hour('60分K', 60);
+  one('{0}分K', 1),
+  five('{0}分K', 5),
+  fifteen('{0}分K', 15),
+  thirty('{0}分K', 30),
+  hour('{0}分K', 60);
 
   const _Period(this.label, this.minutes);
   final String label;
   final int minutes;
   bool get aggregate => this == week || this == month;
+
+  String title(ExampleLanguage tr) =>
+      minutes == 0 || this == line ? tr(label) : tr(label, [minutes]);
+
+  String legend(ExampleLanguage tr) => switch (this) {
+        day => '日线',
+        week => '周线',
+        month => '月线',
+        _ => tr('{0}分', [minutes]),
+      };
 }
+
+// Futures quantities count contracts. In Japanese and Korean these have
+// different names from equity trading lots.
+String _contractUnit(ExampleLanguage tr) => switch (tr) {
+      ExampleLanguage.ja => '枚',
+      ExampleLanguage.ko => '계약',
+      _ => tr('手'),
+    };
 
 Widget _note(String text) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 6),
@@ -60,8 +79,10 @@ class FuturesComparison extends StatelessWidget {
     super.key,
     this.symbol = 'rb2705',
     this.showQuoteHeader = true,
+    this.language = ExampleLanguage.zh,
   });
   final String symbol;
+  final ExampleLanguage language;
 
   /// Show the price summary above the periods. The order book, source
   /// timestamps and feed errors remain available independently.
@@ -70,9 +91,10 @@ class FuturesComparison extends StatelessWidget {
   Widget build(BuildContext context) {
     final instrument =
         Instrument.values.where((item) => item.symbol == symbol).firstOrNull;
-    if (instrument == null) return const Center(child: Text('暂不支持该品种'));
+    if (instrument == null) return Center(child: Text(language('暂不支持该品种')));
     return _InstrumentView(
         key: ValueKey(symbol),
+        language: language,
         instrument: instrument,
         showQuoteHeader: showQuoteHeader);
   }
@@ -81,8 +103,10 @@ class FuturesComparison extends StatelessWidget {
 class _InstrumentView extends StatefulWidget {
   const _InstrumentView(
       {required super.key,
+      required this.language,
       required this.instrument,
       required this.showQuoteHeader});
+  final ExampleLanguage language;
   final Instrument instrument;
   final bool showQuoteHeader;
   @override
@@ -91,6 +115,7 @@ class _InstrumentView extends StatefulWidget {
 
 class _InstrumentViewState extends State<_InstrumentView> {
   Instrument get instrument => widget.instrument;
+  ExampleLanguage get tr => widget.language;
   late final _feed = MarketFeed(instrument);
   _Period _period = _Period.line;
   late Future<FuturesQuote> _quote;
@@ -161,8 +186,10 @@ class _InstrumentViewState extends State<_InstrumentView> {
                       ? 105
                       : 30,
               child: Center(
-                  child:
-                      Text(state.hasError ? '$label加载失败，请刷新' : '正在加载$label…')));
+                  child: Text(
+                      tr(state.hasError ? '{0}加载失败，请刷新' : '正在加载{0}…',
+                          [tr(label)]),
+                      textAlign: TextAlign.center)));
         });
   }
 
@@ -184,31 +211,32 @@ class _InstrumentViewState extends State<_InstrumentView> {
     }
     final daily = _period.minutes == 0;
     final date = stamp(data.last.time, daily ? 10 : 16);
-    final title = _period.label;
+    final asOf = tr('{0}截至 {1}', [_period.title(tr), date]);
     final caption = _period.aggregate
-        ? '按日线合成 · $title截至 $date'
+        ? tr('按日线合成 · {0}', [asOf])
         : daily
-            ? '$title截至 $date'
-            : '$title截至 $date · 末根按结束时间标注，可能未完结';
+            ? asOf
+            : '$asOf · ${tr('末根按结束时间标注，可能未完结')}';
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _note('新浪财经 · $caption · 可能延迟'),
+      _note('${tr('新浪财经')} · $caption · ${tr('可能延迟')}'),
       if (series.skipped > 0)
-        _note(
-            '已略过 ${series.skipped} 条异常日线${_period.aggregate ? "及受影响周期" : ""}，指标从缺口后重算'),
+        _note(tr('已略过 {0} 条异常日线{1}，指标从缺口后重算',
+            [series.skipped, _period.aggregate ? tr('及受影响周期') : ''])),
       AspectRatio(
           aspectRatio: 390 / (instrument.domestic ? 490 : 430),
           child: CandlestickChartWithPanes(
             key: ValueKey(_period),
+            locale: tr.locale,
             data: data,
             theme: _colors,
             embedded: true,
             firstIndicator: dif,
             secondIndicator: dea,
             indicatorLabel: 'MACD 12/26/9 · DIF / DEA',
-            periodLabel: daily ? '${title[0]}线' : '${_period.minutes}分',
+            periodLabel: _period.legend(tr),
             minutePeriod: daily ? null : _period.minutes,
             priceDecimals: instrument.digits,
-            volumeUnit: '手',
+            volumeUnit: _contractUnit(tr),
             showVolume: instrument.domestic,
             resetIndices: series.resets,
           )),
@@ -250,22 +278,23 @@ class _InstrumentViewState extends State<_InstrumentView> {
             Expanded(
                 child: InkWell(
                     onTap: () => _select(p),
-                    child: tab(p.label, p == _period))),
+                    child: tab(p.title(tr), p == _period))),
           if (!instrument.cfd)
             Expanded(
                 child: PopupMenuButton<_Period>(
-                    tooltip: '其他周期',
+                    tooltip: tr('其他周期'),
                     initialValue: activeExtra ? _period : null,
                     onSelected: _select,
                     itemBuilder: (_) => [
                           for (final p in _Period.values)
                             if (!visible.contains(p))
-                              PopupMenuItem(value: p, child: Text(p.label))
+                              PopupMenuItem(value: p, child: Text(p.title(tr)))
                         ],
-                    child: tab(activeExtra ? '${_period.label} ▾' : '更多 ▾',
+                    child: tab(
+                        '${activeExtra ? _period.title(tr) : tr('更多')} ▾',
                         activeExtra))),
           IconButton(
-              tooltip: instrument.domestic ? '刷新期货行情' : '刷新报价',
+              tooltip: tr(instrument.domestic ? '刷新期货行情' : '刷新报价'),
               onPressed: () => setState(_reload),
               icon: const Icon(Icons.refresh, size: 19)),
         ]));
@@ -281,15 +310,15 @@ class _InstrumentViewState extends State<_InstrumentView> {
             _result(
                 _quote,
                 '东方财富快照',
-                (quote) =>
-                    _Header(quote, showQuoteHeader: widget.showQuoteHeader),
+                (quote) => _Header(quote,
+                    tr: tr, showQuoteHeader: widget.showQuoteHeader),
                 header: true)
           else
             _result(
                 _line,
                 '分钟报价',
                 (data) => _QuoteSummary(instrument, data,
-                    showQuoteHeader: widget.showQuoteHeader),
+                    tr: tr, showQuoteHeader: widget.showQuoteHeader),
                 header: true),
           if (widget.showQuoteHeader) StockQuoteHeader.separator,
           _tabs(),
@@ -304,8 +333,14 @@ class _InstrumentViewState extends State<_InstrumentView> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               if (instrument.domestic)
-                                _note(
-                                    '新浪财经 · 交易日 ${stamp(data.last.time, 10)} · 分时至 ${stamp(data.last.time, 16).substring(11)} · 可能延迟'),
+                                _note([
+                                  tr('新浪财经'),
+                                  tr('交易日 {0} · 分时至 {1}', [
+                                    stamp(data.last.time, 10),
+                                    stamp(data.last.time, 16).substring(11)
+                                  ]),
+                                  tr('可能延迟')
+                                ].join(' · ')),
                               AspectRatio(
                                   aspectRatio: 390 /
                                       (instrument.domestic
@@ -314,11 +349,11 @@ class _InstrumentViewState extends State<_InstrumentView> {
                                               ? 325
                                               : 370),
                                   child: _TimeChart(instrument, data,
-                                      instrument.domestic ? _quote : null)),
+                                      instrument.domestic ? _quote : null, tr)),
                             ])))
           else
             _result(_bars, '新浪财经图表', _renderBars),
-          _note(instrument.hours),
+          _note(instrument.hours(tr.call)),
         ]));
   }
 }

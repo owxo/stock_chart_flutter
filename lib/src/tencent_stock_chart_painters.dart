@@ -49,6 +49,7 @@ int _percentDigits(double percent) {
 class _IntradayPricePainter extends CustomPainter {
   // Web fonts can become available after the first quote has been painted.
   _IntradayPricePainter({
+    this.strings = ChartStrings.zh,
     required this.points,
     required this.fontFamilyFallback,
     required this.gridColor,
@@ -67,6 +68,7 @@ class _IntradayPricePainter extends CustomPainter {
     this.grouped = false,
   }) : super(repaint: PaintingBinding.instance.systemFonts);
 
+  final ChartStrings strings;
   final List<LinePoint> points;
   final List<String>? fontFamilyFallback;
   final Color gridColor;
@@ -160,7 +162,8 @@ class _IntradayPricePainter extends CustomPainter {
     }
     // Volume can be valid even when every price rounded to zero.
     if (!minValue.isFinite) {
-      prices.draw('暂无可用价格', rect.center, alignment: Alignment.center);
+      prices.draw(strings('暂无可用价格'), rect.center,
+          alignment: Alignment.center, fitWidth: true);
       return;
     }
     final base = (referencePrice ?? 0) > 0 ? referencePrice : null;
@@ -312,15 +315,16 @@ class _IntradayPricePainter extends CustomPainter {
           ? selected.priceDecimals
           : priceDecimals;
       final onLeft = embedded && fx > rect.center.dx;
+      final price = value.toStringAsFixed(decimals);
       prices.draw(
-        '${!followsTouch && reference ? '参考 ' : ''}${value.toStringAsFixed(decimals)}',
+        !followsTouch && reference ? strings('参考 {0}', [price]) : price,
         Offset(onLeft ? rect.left : rect.right, fy),
         alignment: onLeft ? Alignment.centerLeft : Alignment.centerRight,
         highlighted: true,
       );
     } else if (selected != null) {
-      prices.draw('价格不可用', Offset(rect.right - 2, rect.center.dy),
-          alignment: Alignment.centerRight, highlighted: true);
+      prices.draw(strings('价格不可用'), Offset(rect.right - 2, rect.center.dy),
+          alignment: Alignment.centerRight, highlighted: true, fitWidth: true);
     }
 
     final labelX = embedded ? 2.0 : 4.0;
@@ -405,7 +409,8 @@ class _IntradayPricePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _IntradayPricePainter oldDelegate) {
-    return oldDelegate.embedded != embedded ||
+    return oldDelegate.strings != strings ||
+        oldDelegate.embedded != embedded ||
         oldDelegate.gridColor != gridColor ||
         oldDelegate.grouped != grouped ||
         oldDelegate.points != points ||
@@ -446,6 +451,7 @@ Color _minuteBarColor(List<LinePoint> points, int i, TencentMarket market,
 
 class _IntradayVolumePainter extends CustomPainter {
   _IntradayVolumePainter({
+    this.strings = ChartStrings.zh,
     required this.points,
     required this.fontFamilyFallback,
     required this.gridColor,
@@ -462,6 +468,7 @@ class _IntradayVolumePainter extends CustomPainter {
     this.grouped = false,
   }) : super(repaint: PaintingBinding.instance.systemFonts);
 
+  final ChartStrings strings;
   final List<LinePoint> points;
   final List<String>? fontFamilyFallback;
   final Color gridColor;
@@ -525,22 +532,23 @@ class _IntradayVolumePainter extends CustomPainter {
     }
     final labels =
         _ChartLabels(canvas, fontFamilyFallback, rect, onPlot: embedded);
-    final metric = isTurnover ? '成交额' : '成交量';
+    final metric = strings(isTurnover ? '成交额' : '成交量');
     final hasMenu = embedded && axisMode == _TimeAxisMode.intraday;
     if (!hasVolume && closingTotal == null) {
-      labels.draw(
-          '暂无$metric数据', Offset(rect.left, rect.top + (hasMenu ? 24 : 2)),
-          color: const Color(0xFF6B7785));
+      labels.draw(strings('暂无{0}数据', [metric]),
+          Offset(rect.left, rect.top + (hasMenu ? 24 : 2)),
+          fitWidth: true, color: const Color(0xFF6B7785));
       return;
     }
 
     final slots = axis.slots;
     final totalSlots = axis.totalSlots;
-    final unit = switch (market) {
+    final unitKey = switch (market) {
       TencentMarket.mainland || TencentMarket.beijing => '手',
       TencentMarket.hongKong when isTurnover => '港元',
       _ => '股',
     };
+    final unit = strings(unitKey);
     final pitch = rect.width / (totalSlots + 1) * (grouped ? 5 : 1);
     final barW = embedded
         ? mathMax(1, pitch - (grouped ? 0 : .1))
@@ -600,29 +608,36 @@ class _IntradayVolumePainter extends CustomPainter {
             ? volume.toStringAsFixed(0)
             : volume.toStringAsFixed(isTurnover ? 3 : 2);
         final prefix = total != null
-            ? '汇总 '
+            ? '${strings('汇总')} '
             : point is TencentMinutePoint && point.volumeCorrected
-                ? '修订后 '
+                ? '${strings('修订后')} '
                 : '';
         labels.draw('$prefix$text $unit', Offset(rect.right - 2, rect.top + 17),
-            alignment: Alignment.topRight, highlighted: true);
+            alignment: Alignment.topRight, highlighted: true, fitWidth: true);
       } else if (!inline) {
         final revised = point is TencentMinutePoint && point.volumeRevised;
-        final field = isTurnover ? '额' : '量';
-        labels.draw(revised ? '累计$field回退，本分钟$field不可用' : '本分钟$field不可用',
+        final field = strings(isTurnover ? '额' : '量');
+        labels.draw(
+            strings(revised ? '累计{0}回退，本分钟{0}不可用' : '本分钟{0}不可用', [field]),
             Offset(rect.right - 2, rect.top + 17),
-            alignment: Alignment.topRight, highlighted: true);
+            fitWidth: true,
+            alignment: Alignment.topRight,
+            highlighted: true);
       }
     }
-    final notice = corrected ? ' · 有修订' : '';
+    final notice = corrected ? ' · ${strings('有修订')}' : '';
     if (!inline || corrected) {
-      labels.draw(inline ? '有修订' : '$metric（$unit）$notice',
+      labels.draw(
+          inline
+              ? strings('有修订')
+              : '${strings('{0}（{1}）', [metric, unit])}$notice',
           Offset(rect.left, rect.top + (inline || hasMenu ? 24 : 2)),
+          fitWidth: true,
           color: const Color(0xFF6B7785));
     }
-    String tick(double v) => embedded && v < 100000 && unit == '手'
+    String tick(double v) => embedded && v < 100000 && unitKey == '手'
         ? v.toStringAsFixed(0)
-        : _formatVolumeCompact(v);
+        : _formatVolumeCompact(v, strings);
     labels.draw(tick(maxV),
         Offset(rect.right - (embedded ? 0 : 1), rect.top + (embedded ? 0 : 2)),
         alignment: Alignment.topRight);
@@ -637,7 +652,8 @@ class _IntradayVolumePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _IntradayVolumePainter oldDelegate) {
-    return oldDelegate.embedded != embedded ||
+    return oldDelegate.strings != strings ||
+        oldDelegate.embedded != embedded ||
         oldDelegate.gridColor != gridColor ||
         oldDelegate.grouped != grouped ||
         oldDelegate.points != points ||
@@ -675,6 +691,7 @@ class _ChartLabels {
     Alignment alignment = Alignment.topLeft,
     Color? color,
     bool highlighted = false,
+    bool fitWidth = false,
   }) {
     final ink = highlighted
         ? Colors.white
@@ -720,9 +737,15 @@ class _ChartLabels {
           : onPlot
               ? const Offset(3, 0.5)
               : const Offset(7, 3);
-      final size =
-          Size(painter.width + padding.dx * 2, painter.height + padding.dy * 2);
-      if (size.width > bounds.width || size.height > bounds.height) return;
+      // Long translated notices should still be visible beside the order
+      // book. Axis ticks keep their common font size and collision rules.
+      final width = bounds.width - padding.dx * 2;
+      if (width <= 0 || (!fitWidth && painter.width > width)) return;
+      final scale = painter.width > width ? width / painter.width : 1.0;
+      final size = Size(
+          scale < 1 ? bounds.width : painter.width + padding.dx * 2,
+          painter.height * scale + padding.dy * 2);
+      if (size.height > bounds.height) return;
       final origin = anchor - alignment.alongSize(size);
       final rect = Offset(
             origin.dx.clamp(bounds.left, bounds.right - size.width),
@@ -740,16 +763,26 @@ class _ChartLabels {
         // Keep the prior close and percentage legible at line crossings.
         canvas.drawRect(rect, Paint()..color = const Color(0xACFFFFFF));
       }
-      painter.paint(canvas, rect.topLeft + padding);
+      final offset = rect.topLeft + padding;
+      if (scale < 1) {
+        canvas.save();
+        canvas.translate(offset.dx, offset.dy);
+        canvas.scale(scale);
+        painter.paint(canvas, Offset.zero);
+        canvas.restore();
+      } else {
+        painter.paint(canvas, offset);
+      }
     } finally {
       painter.dispose();
     }
   }
 }
 
-String _formatVolumeCompact(double value) {
+String _formatVolumeCompact(double value, ChartStrings strings) {
+  if (strings.compactThousands(value) case final text?) return text;
   if (value >= 10000) {
-    return '${(value / 10000).toStringAsFixed(2)}万';
+    return '${(value / 10000).toStringAsFixed(2)}${strings('万')}';
   }
   return value == value.truncateToDouble()
       ? value.toStringAsFixed(0)

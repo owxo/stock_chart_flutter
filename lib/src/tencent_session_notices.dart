@@ -7,7 +7,7 @@ extension _SessionNotices on _TencentStockChartPageState {
     final notices = [
       if (_historyNotice(line.last.time) case final history?) history,
       if (_hkClosingInterval case final close? when close.total != null)
-        '收盘汇总 · 分时 ${close.clock} / 五日 16:00 · 15:59 后合计，未计入分钟柱',
+        _tr('收盘汇总 · 分时 {0} / 五日 16:00 · 15:59 后合计，未计入分钟柱', [close.clock]),
       if (minute || _hkClosingInterval != null)
         if (_hkClosingReference case final reference?) reference,
       if (!minute)
@@ -17,14 +17,16 @@ extension _SessionNotices on _TencentStockChartPageState {
         if (_ukClosingMoveNotice case final warning?) warning,
         if (_ukMinuteNotice case final warning?) warning,
       ],
-      if (_outsideQuoteRange(points)) '部分分时价超出快照区间',
+      if (_outsideQuoteRange(points)) _tr('部分分时价超出快照区间'),
       if (_usCloseNotice(line, fiveDay: !minute) case final warning?) warning,
       if (_mainlandCloseNotice(minute ? _intradayLine : line)
           case final warning?)
         warning,
       if (_referenceNotice(points) case final reference?) reference,
       if (points.any((p) => p.averagePriceWithheld))
-        _market == TencentMarket.hongKong ? '部分均价超出当日区间，已留空' : '部分均价精度不足，已留空',
+        _market == TencentMarket.hongKong
+            ? _tr('部分均价超出当日区间，已留空')
+            : _tr('部分均价精度不足，已留空'),
     ];
     return notices.isEmpty ? null : notices.join(' · ');
   }
@@ -119,7 +121,7 @@ extension _SessionNotices on _TencentStockChartPageState {
     for (final day in _dayCandles.whereType<TencentCandle>()) {
       if (day.missingClose || day.hasRangeConflict) continue;
       if (day.volume == 0 && zeroDays.contains(day.time)) {
-        notes[day.time] = '零成交参考价';
+        notes[day.time] = _tr('零成交参考价');
         continue;
       }
       // Only the unadjusted close can be compared with the exact minute
@@ -134,7 +136,7 @@ extension _SessionNotices on _TencentStockChartPageState {
           (day.volume ?? 0) > 0 &&
           end.cumulativeVolume == day.volume &&
           end.value == day.close) {
-        notes[day.time] = '收盘参考价';
+        notes[day.time] = _tr('收盘参考价');
       }
     }
     return notes;
@@ -220,12 +222,14 @@ extension _SessionNotices on _TencentStockChartPageState {
             .firstOrNull;
     if (base == null) return null;
     final move = base.value == end.value
-        ? '报价变动后回到 ${_quotePrice(end.value)}'
-        : '报价由 ${_quotePrice(base.value)} 变为 ${_quotePrice(end.value)}';
+        ? _tr('报价变动后回到 {0}', [_quotePrice(end.value)])
+        : _tr('报价由 {0} 变为 {1}',
+            [_quotePrice(base.value), _quotePrice(end.value)]);
     final clock = _formatClock(end.time.hour * 60 + end.time.minute);
-    final times =
-        _hkClosingInterval == null ? '分时 $clock' : '分时 $clock / 五日 16:00';
-    return '$times · $move，量额未变，收盘价仅供参考';
+    final times = _hkClosingInterval == null
+        ? _tr('分时 {0}', [clock])
+        : _tr('分时 {0} / 五日 16:00', [clock]);
+    return _tr('{0} · {1}，量额未变，收盘价仅供参考', [times, move]);
   }
 
   // The chart gives each available day equal width. Flag a gap of at least
@@ -242,7 +246,8 @@ extension _SessionNotices on _TencentStockChartPageState {
           .inDays;
       if (days >= 7 && days > longest) {
         longest = days;
-        notice = '${_dateLabel(previous)} 至 ${_dateLabel(next)} 相隔 $days 天';
+        notice = _tr('{0} 至 {1} 相隔 {2} 天',
+            [_dateLabel(previous), _dateLabel(next), days]);
       }
       previous = next;
     }
@@ -269,7 +274,7 @@ extension _SessionNotices on _TencentStockChartPageState {
     }
     final from = before.value.toStringAsFixed(before.priceDecimals);
     final to = end.value.toStringAsFixed(end.priceDecimals);
-    return '16:29 至 16:30 报价由 $from 变为 $to，累计量未增加';
+    return _tr('16:29 至 16:30 报价由 {0} 变为 {1}，累计量未增加', [from, to]);
   }
 
   String? _referenceNotice(Iterable<TencentMinutePoint> points) {
@@ -277,28 +282,28 @@ extension _SessionNotices on _TencentStockChartPageState {
     if (references.isEmpty) return null;
     if (_market == TencentMarket.uk &&
         _zeroVolumeReference(points.last.time, _snapshot?.volume)) {
-      return '当日无成交，灰线为参考报价';
+      return _tr('当日无成交，灰线为参考报价');
     }
     if (_market == TencentMarket.us) {
       if (points.every((p) => p.cumulativeVolume == 0)) {
-        return '分时成交量为零，灰线为参考报价';
+        return _tr('分时成交量为零，灰线为参考报价');
       }
       if (!DateUtils.isSameDay(points.first.time, points.last.time)) {
-        return '灰线为零成交日或首笔成交前的参考报价';
+        return _tr('灰线为零成交日或首笔成交前的参考报价');
       }
     }
     if (_market == TencentMarket.hongKong) {
       if (points.every((p) => p.cumulativeVolume == 0)) {
-        return '成交量为零，灰线为参考报价';
+        return _tr('成交量为零，灰线为参考报价');
       }
       if (!DateUtils.isSameDay(points.first.time, points.last.time) ||
           references.any((p) => (p.cumulativeVolume ?? 0) > 0)) {
         return references.any((p) => p.cumulativeVolume == 0)
-            ? '灰线为首笔成交前参考价或无新增成交的报价'
-            : '灰线为无新增成交的参考报价';
+            ? _tr('灰线为首笔成交前参考价或无新增成交的报价')
+            : _tr('灰线为无新增成交的参考报价');
       }
     }
-    return '灰线为首笔成交前参考价';
+    return _tr('灰线为首笔成交前参考价');
   }
 
   // A later quote may cover a longer session than the chart. Never apply
@@ -357,8 +362,13 @@ extension _SessionNotices on _TencentStockChartPageState {
     final price =
         end.value.toStringAsFixed(max(end.priceDecimals, _priceDecimals));
     final clock = q.time.toIso8601String().substring(11, 19);
-    return '16:00 ${fiveDay ? '五日' : '分时'}末价 $price · $clock 快照'
-        '${confirmed ? '及未复权日K' : ''} ${_quotePrice(q.last)}';
+    return _tr('16:00 {0}末价 {1} · {2} 快照{3} {4}', [
+      _tr(fiveDay ? '五日' : '分时'),
+      price,
+      clock,
+      confirmed ? _tr('及未复权日K') : '',
+      _quotePrice(q.last)
+    ]);
   }
 
   // Keep all original counters and prices available to the session switch.
@@ -469,16 +479,20 @@ extension _SessionNotices on _TencentStockChartPageState {
       final clock = _formatClock(quote.time.hour * 60 + quote.time.minute);
       final level =
           close.value.toStringAsFixed(max(_priceDecimals, close.priceDecimals));
-      notices.add('15:00 分时 $level · $clock 快照及日K ${_quotePrice(day.close)}');
+      notices.add(_tr('15:00 分时 {0} · {1} 快照及日K {2}',
+          [level, clock, _quotePrice(day.close)]));
     }
     final total = close.cumulativeVolume;
     if (total != null &&
         day.volume != null &&
         day.volume == quote.volume &&
         total != day.volume) {
-      notices.add(
-          '${_formatClock(cutoff)} 累计量不同 · 分时 ${_formatPanelVolume(total)} · '
-          '日K ${_formatPanelVolume(day.volume!)} $_candleVolumeUnit');
+      notices.add(_tr('{0} 累计量不同 · 分时 {1} · 日K {2} {3}', [
+        _formatClock(cutoff),
+        _formatPanelVolume(total),
+        _formatPanelVolume(day.volume!),
+        _tr(_candleVolumeUnit)
+      ]));
     } else if (_market == TencentMarket.mainland &&
         !isTencentBondRepo(_symbol) &&
         !isTencentMainlandIndex(_symbol) &&
@@ -503,8 +517,11 @@ extension _SessionNotices on _TencentStockChartPageState {
         latest = count;
       }
       if (latest > total) {
-        notices.add('日K量与 ${_formatClock(cutoff)} 一致 · 盘后增加 '
-            '${_formatPanelVolume(latest - total)} $_candleVolumeUnit');
+        notices.add(_tr('日K量与 {0} 一致 · 盘后增加 {1} {2}', [
+          _formatClock(cutoff),
+          _formatPanelVolume(latest - total),
+          _tr(_candleVolumeUnit)
+        ]));
       }
     }
     return notices.isEmpty ? null : notices.join(' · ');

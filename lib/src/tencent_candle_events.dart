@@ -45,7 +45,7 @@ extension _HistoricalActions on _TencentStockChartPageState {
       return null;
     }
     final terms = day.distribution!.replaceAll(RegExp(r'[;；]+$'), '');
-    final event = '${_dateLabel(day.time)} 除息 · $terms';
+    final event = _tr('{0} 除息 · {1}', [_dateLabel(day.time), terms]);
     final prior = _orderBook?.previousClose;
     if (prior == null || prior <= 0 || _dayCandles.length < 2) return event;
     final previous = _dayCandles[_dayCandles.length - 2];
@@ -57,9 +57,12 @@ extension _HistoricalActions on _TencentStockChartPageState {
         previous.close == prior) {
       return event;
     }
-    return '$event · 快照昨收 ${_quotePrice(prior)} · '
-        '${_dateLabel(previous.time)} 未复权日K收盘 '
-        '${previous.close.toStringAsFixed(previous.closeDecimals)}';
+    final prices = _tr('快照昨收 {0} · {1} 未复权日K收盘 {2}', [
+      _quotePrice(prior),
+      _dateLabel(previous.time),
+      previous.close.toStringAsFixed(previous.closeDecimals)
+    ]);
+    return '$event · $prices';
   }
 
   bool get _pairedCounter =>
@@ -148,14 +151,14 @@ extension _HistoricalActions on _TencentStockChartPageState {
 /// The same corporate action can appear on the daily and weekly feeds but
 /// be omitted from the monthly row. Only segment charts using raw prices.
 class _CandleEvents {
-  const _CandleEvents(this.indices, this.notice);
+  const _CandleEvents(this.indices, this.notices);
 
   final Set<int> indices;
-  final String notice;
+  final List<ChartMessage> notices;
 
   // A long interval may be a suspension or a limitation of the feed.
   // Report the actual dates without inferring the cause or inventing bars.
-  static String? _longestGap(List<CandleData> candles) {
+  static ChartMessage? _longestGap(List<CandleData> candles) {
     const threshold = Duration(days: 90);
     var longest = Duration.zero;
     var end = 0;
@@ -171,8 +174,11 @@ class _CandleEvents {
       }
     }
     if (longest < threshold) return null;
-    return '${_dateLabel(candles[end - 1].time)} 至 ${_dateLabel(candles[end].time)}'
-        ' 相隔 ${longest.inDays} 天 · 指标按已有记录计算';
+    return ChartMessage('{0} 至 {1} 相隔 {2} 天 · 指标按已有记录计算', [
+      _dateLabel(candles[end - 1].time),
+      _dateLabel(candles[end].time),
+      longest.inDays
+    ]);
   }
 
   static Map<_Feed, _CandleEvents> byPeriod(
@@ -192,12 +198,12 @@ class _CandleEvents {
       if (first is! TencentCandle) continue;
       final records = candles.whereType<TencentCandle>();
       final conflicts = records.where((bar) => bar.hasRangeConflict).length;
-      final notices = <String>[
-        if (conflicts > 0) '$conflicts 根高低价异常 · 保留原值',
+      final notices = <ChartMessage>[
+        if (conflicts > 0) ChartMessage('{0} 根高低价异常 · 保留原值', [conflicts]),
         if (records.any((bar) => bar.missingClose))
-          '零价留空 · 缺收盘价处指标断开'
+          const ChartMessage('零价留空 · 缺收盘价处指标断开')
         else if (records.any((bar) => bar.missingPrice))
-          '部分报价精度不足 · 零价留空',
+          const ChartMessage('部分报价精度不足 · 零价留空'),
         if (_longestGap(candles) case final gap?) gap,
       ];
       final indices = <int>{};
@@ -215,11 +221,15 @@ class _CandleEvents {
         count++;
       }
       if (latest != null) {
-        final prefix = count == 1 ? '' : '共$count次股本变动，最近一次 ';
-        notices.insert(0, '$prefix${_dateLabel(latest)} ${splits[latest]}');
+        final event = '${_dateLabel(latest)} ${splits[latest]}';
+        notices.insert(
+            0,
+            count == 1
+                ? ChartMessage('{0}', [event])
+                : ChartMessage('共{0}次股本变动，最近一次 {1}', [count, event]));
       }
       if (notices.isNotEmpty) {
-        result[entry.key] = _CandleEvents(indices, notices.join(' · '));
+        result[entry.key] = _CandleEvents(indices, notices);
       }
     }
     return result;

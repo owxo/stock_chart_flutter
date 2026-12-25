@@ -11,6 +11,7 @@ extension _PeriodMenu on _TencentStockChartPageState {
             : (active == _Feed.minute ? _visibleIntraday : _visibleFiveDay)
                 .lastOrNull
                 ?.time;
+    final intraday = active == _Feed.minute || active == _Feed.fiveDay;
     return SizedBox(
       height: 34,
       child: ListView(
@@ -39,7 +40,7 @@ extension _PeriodMenu on _TencentStockChartPageState {
                       border:
                           Border.all(color: const Color(0xffd6d6d6), width: .7),
                     ),
-                    child: Text('$minutes分',
+                    child: Text(_tr('{0}分', [minutes]),
                         style: TextStyle(
                             fontSize: 13,
                             color:
@@ -66,12 +67,17 @@ extension _PeriodMenu on _TencentStockChartPageState {
                 _refreshIntradayOnly();
               }
             },
-            child: const Text('刷新行情'),
+            child: Text(_tr('刷新行情')),
           ),
           if (time != null)
             Center(
                 child: Text(
-                    '  ${active == _Feed.minute || active == _Feed.fiveDay ? "分时截至" : "交易日期 "}${time.toIso8601String().substring(0, active == _Feed.minute || active == _Feed.fiveDay ? 19 : 10).replaceFirst("T", " ")}',
+                    _tr(intraday ? '  分时截至{0}' : '  交易日期 {0}', [
+                      time
+                          .toIso8601String()
+                          .substring(0, intraday ? 19 : 10)
+                          .replaceFirst('T', ' ')
+                    ]),
                     style: const TextStyle(fontSize: 12, color: _marketLabel))),
         ],
       ),
@@ -84,12 +90,14 @@ extension _PeriodMenu on _TencentStockChartPageState {
 class _MinuteKChart extends StatefulWidget {
   const _MinuteKChart(
       {required super.key,
+      required this.locale,
       required this.minutes,
       required this.symbol,
       required this.showVolume,
       required this.volumeUnit,
       required this.refresh,
       required this.interval});
+  final Locale? locale;
   final int minutes;
   final String symbol;
   final bool showVolume;
@@ -162,6 +170,7 @@ class _MinuteKChartState extends State<_MinuteKChart> {
 
   @override
   Widget build(BuildContext context) {
+    final tr = ChartStrings.of(widget.locale);
     if (_series.isEmpty) {
       return Center(
           child: _busy
@@ -171,7 +180,8 @@ class _MinuteKChartState extends State<_MinuteKChart> {
                     _load();
                     setState(() {});
                   },
-                  child: Text(_failed ? '分钟 K 加载失败，点按重试' : '暂无该周期数据，点按重试')));
+                  child:
+                      Text(tr(_failed ? '分钟 K 加载失败，点按重试' : '暂无该周期数据，点按重试'))));
     }
     final (dif, dea) = _calculateMacdLines(_series, const {}, true);
     final stamp = _series.last.quoteTime;
@@ -183,10 +193,15 @@ class _MinuteKChartState extends State<_MinuteKChart> {
               fit: BoxFit.scaleDown,
               child: Text(
                   [
-                    if (_failed) '刷新失败，保留上次行情',
+                    if (_failed) tr('刷新失败，保留上次行情'),
                     if (stamp != null)
-                      '报价 ${stamp.toIso8601String().substring(0, 19).replaceFirst("T", " ")}',
-                    '横轴为区间结束时间',
+                      tr('报价 {0}', [
+                        stamp
+                            .toIso8601String()
+                            .substring(0, 19)
+                            .replaceFirst('T', ' ')
+                      ]),
+                    tr('横轴为区间结束时间'),
                   ].join(' · '),
                   style: TextStyle(
                       fontSize: 11,
@@ -195,7 +210,8 @@ class _MinuteKChartState extends State<_MinuteKChart> {
       Expanded(
           child: CandlestickChartWithPanes(
         embedded: true,
-        periodLabel: '${widget.minutes}分钟',
+        locale: widget.locale,
+        periodLabel: tr('{0}分钟', [widget.minutes]),
         minutePeriod: widget.minutes,
         priceBasis: '未复权',
         zeroIsMissing: true,

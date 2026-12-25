@@ -34,6 +34,7 @@ List<_MacdMinute?> _intradayMacd(List<LinePoint> points, TencentMarket market) {
 
 class _IntradayMacdPainter extends CustomPainter {
   _IntradayMacdPainter({
+    required this.strings,
     required this.points,
     required this.market,
     required this.focusIndex,
@@ -41,6 +42,7 @@ class _IntradayMacdPainter extends CustomPainter {
     this.fontFamilyFallback,
   }) : super(repaint: PaintingBinding.instance.systemFonts);
 
+  final ChartStrings strings;
   final List<LinePoint> points;
   final TencentMarket market;
   final int? focusIndex;
@@ -90,7 +92,8 @@ class _IntradayMacdPainter extends CustomPainter {
     final top = min(rect.height * .45, 22.0);
     if (!any) {
       if (rect.height >= 40) {
-        labels.draw('暂无可用价格', const Offset(3, 23), color: _axisInk);
+        labels.draw(strings('暂无可用价格'), const Offset(3, 23),
+            color: _axisInk, fitWidth: true);
       }
       return;
     }
@@ -198,6 +201,7 @@ class _IntradayMacdPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _IntradayMacdPainter oldDelegate) =>
+      oldDelegate.strings != strings ||
       oldDelegate.points != points ||
       oldDelegate.market != market ||
       oldDelegate.gridColor != gridColor ||

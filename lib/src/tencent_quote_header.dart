@@ -10,20 +10,21 @@ String _fixedQuote(double? value, {bool percent = false}) =>
         ? '--'
         : '${value.toStringAsFixed(2)}${percent ? '%' : ''}';
 
-String _compactQuote(double? value) {
-  if (value == null || !value.isFinite) return '--';
-  for (final (unit, suffix) in const [(1e12, '万亿'), (1e8, '亿'), (1e4, '万')]) {
-    if (value < unit) continue;
-    final scaled = value / unit;
-    final digits = scaled >= 1000 ? 1 : 2;
-    final scale = digits == 1 ? 10 : 100;
-    final rounded = (scaled * scale).roundToDouble() / scale;
-    return '${rounded.toStringAsFixed(digits)}$suffix';
-  }
-  return value.toStringAsFixed(value == value.truncateToDouble() ? 0 : 2);
-}
-
 extension _QuoteHeader on _TencentStockChartPageState {
+  String _compactQuote(double? value) {
+    if (value == null || !value.isFinite) return '--';
+    if (_tr.compactThousands(value) case final text?) return text;
+    for (final (unit, suffix) in const [(1e12, '万亿'), (1e8, '亿'), (1e4, '万')]) {
+      if (value < unit) continue;
+      final scaled = value / unit;
+      final digits = scaled >= 1000 ? 1 : 2;
+      final scale = digits == 1 ? 10 : 100;
+      final rounded = (scaled * scale).roundToDouble() / scale;
+      return '${rounded.toStringAsFixed(digits)}${_tr(suffix)}';
+    }
+    return value.toStringAsFixed(value == value.truncateToDouble() ? 0 : 2);
+  }
+
   bool get _showQuoteHeader =>
       widget.showQuoteHeader && _hasSymbol && _symbolIssue == null;
 
@@ -52,17 +53,19 @@ extension _QuoteHeader on _TencentStockChartPageState {
 
     return Column(children: [
       Semantics(
-        label: open ? '收起行情数据' : '报价',
-        child: StockQuoteHeader(
-          price: status ?? _headerPrice(current?.last),
-          change: delta == 0 && rate != null && rate != 0
-              ? '--'
-              : _headerPrice(delta),
-          percent: _fixedQuote(rate, percent: true),
-          direction: rate == null || rate == 0 ? delta : rate,
-          fields: _headerFields(current, prior),
-          onTap: current == null ? null : toggle,
-        ),
+        label: _tr(open ? '收起行情数据' : '报价'),
+        child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: StockQuoteHeader(
+              price: status == null ? _headerPrice(current?.last) : _tr(status),
+              change: delta == 0 && rate != null && rate != 0
+                  ? '--'
+                  : _headerPrice(delta),
+              percent: _fixedQuote(rate, percent: true),
+              direction: rate == null || rate == 0 ? delta : rate,
+              fields: _headerFields(current, prior),
+              onTap: current == null ? null : toggle,
+            )),
       ),
       Expanded(
           child: Stack(fit: StackFit.expand, children: [
@@ -71,7 +74,7 @@ extension _QuoteHeader on _TencentStockChartPageState {
           ModalBarrier(
               color: const Color(0x7f000000),
               onDismiss: toggle,
-              semanticsLabel: '收起行情数据'),
+              semanticsLabel: _tr('收起行情数据')),
           Align(
               alignment: Alignment.topCenter,
               child: _quoteDetails(current, prior)),
@@ -91,24 +94,26 @@ extension _QuoteHeader on _TencentStockChartPageState {
   }
 
   List<_QuoteField> _headerFields(TencentSnapshot? quote, double? prior) {
-    _QuoteField price(String label, double? value) => _field(
+    _QuoteField field(String label, String value, [num? direction]) =>
+        _field(_tr(label), value, direction);
+    _QuoteField price(String label, double? value) => field(
         label,
         _headerPrice(value),
         value != null && prior != null ? value - prior : null);
     final high = price('高', quote?.high);
     final low = price('低', quote?.low);
     final open = price('开', quote?.open);
-    final volume = _field(
+    final volume = field(
         '量',
         _compactQuote(
             _isHkIndex || !hasTencentVolume(_symbol) ? null : quote?.volume));
-    final amount = _field('额', _compactQuote(quote?.turnoverAmount));
+    final amount = field('额', _compactQuote(quote?.turnoverAmount));
     final turnover =
-        _field('换', _fixedQuote(quote?.turnoverPercent, percent: true));
+        field('换', _fixedQuote(quote?.turnoverPercent, percent: true));
     final amplitude =
-        _field('振幅', _fixedQuote(quote?.amplitudePercent, percent: true));
-    final cap = _field('市值', _compactQuote(quote?.marketCap));
-    final previous = _field('昨收', _headerPrice(prior));
+        field('振幅', _fixedQuote(quote?.amplitudePercent, percent: true));
+    final cap = field('市值', _compactQuote(quote?.marketCap));
+    final previous = field('昨收', _headerPrice(prior));
     if (isTencentOverseasIndex(_symbol) && !_isHkIndex) {
       return [high, low, open, volume];
     }
@@ -138,7 +143,7 @@ extension _QuoteHeader on _TencentStockChartPageState {
         low,
         open,
         cap,
-        _field('溢价', _fixedQuote(premium, percent: true), premium),
+        field('溢价', _fixedQuote(premium, percent: true), premium),
         amplitude,
         volume,
         turnover,
@@ -155,11 +160,11 @@ extension _QuoteHeader on _TencentStockChartPageState {
         cap
       ] else ...[
         cap,
-        _field('流通', _compactQuote(quote?.floatMarketCap))
+        field('流通', _compactQuote(quote?.floatMarketCap))
       ],
-      _field(quote?.peTtm == null ? '市盈' : '市盈TTM',
+      field(quote?.peTtm == null ? '市盈' : '市盈TTM',
           _fixedQuote(quote?.peTtm ?? quote?.peRatio)),
-      _field('量比', _fixedQuote(ratio), ratio == null ? null : ratio - 1),
+      field('量比', _fixedQuote(ratio), ratio == null ? null : ratio - 1),
       turnover,
       amount,
     ];

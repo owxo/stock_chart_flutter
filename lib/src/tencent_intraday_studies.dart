@@ -3,11 +3,8 @@ part of 'tencent_stock_chart_page.dart';
 enum _MinuteStudy { volume, macd }
 
 extension _MinuteControl on _TencentStockChartPageState {
-  String _studyName(_MinuteStudy item) => item == _MinuteStudy.macd
-      ? 'MACDFS'
-      : _isHkIndex
-          ? '成交额'
-          : '分时量';
+  String _studyName(_MinuteStudy item) =>
+      item == _MinuteStudy.macd ? 'MACDFS' : _tr(_isHkIndex ? '成交额' : '分时量');
 
   Widget _studyButton(_MinuteStudy item) => InkWell(
         onTap: _selectStudy,
@@ -32,89 +29,108 @@ extension _MinuteControl on _TencentStockChartPageState {
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(14))),
-      builder: (sheet) => StatefulBuilder(builder: (context, refresh) {
-        void change(_MinuteStudy first, bool both) {
-          if (!mounted || symbol != _symbol) return;
-          _setMinuteStudies(first, both);
-          refresh(() {});
-        }
+      builder: (sheet) => Directionality(
+          textDirection: _tr.direction,
+          child: StatefulBuilder(builder: (context, refresh) {
+            void change(_MinuteStudy first, bool both) {
+              if (!mounted || symbol != _symbol) return;
+              _setMinuteStudies(first, both);
+              refresh(() {});
+            }
 
-        Widget button(String text, bool selected, VoidCallback action) =>
-            Expanded(
-              child: Semantics(
-                  selected: selected,
-                  button: true,
-                  child: InkWell(
-                      onTap: action,
-                      child: Container(
-                        alignment: Alignment.center,
-                        height: 36,
-                        margin: const EdgeInsets.all(3),
-                        decoration: BoxDecoration(
-                            color: selected
-                                ? const Color(0xffffe9e8)
-                                : const Color(0xfff5f5f5),
-                            borderRadius: BorderRadius.circular(4)),
-                        child: Text(text,
-                            style: TextStyle(
-                                fontSize: 14,
+            Widget button(String text, bool selected, VoidCallback action) =>
+                Expanded(
+                  child: Semantics(
+                      selected: selected,
+                      button: true,
+                      child: InkWell(
+                          onTap: action,
+                          child: Container(
+                            alignment: Alignment.center,
+                            height: 36,
+                            margin: const EdgeInsets.all(3),
+                            decoration: BoxDecoration(
                                 color: selected
-                                    ? const Color(0xffff3333)
-                                    : _marketLabel)),
-                      ))),
-            );
-        return SafeArea(
-            top: false,
-            child: SizedBox(
-              height: min(MediaQuery.sizeOf(context).height * .62, 500),
-              child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 13),
-                  child: Column(children: [
-                    SizedBox(
-                        height: 56,
-                        child: Stack(alignment: Alignment.center, children: [
-                          const Text('分时指标切换',
-                              style: TextStyle(
-                                  fontSize: 18, fontWeight: FontWeight.w600)),
-                          Align(
-                              alignment: Alignment.centerRight,
-                              child: IconButton(
-                                  tooltip: '关闭',
-                                  icon: const Icon(Icons.close,
-                                      color: Colors.grey, size: 20),
-                                  onPressed: () => Navigator.pop(sheet))),
+                                    ? const Color(0xffffe9e8)
+                                    : const Color(0xfff5f5f5),
+                                borderRadius: BorderRadius.circular(4)),
+                            child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(text,
+                                    style: TextStyle(
+                                        fontSize: 14,
+                                        color: selected
+                                            ? const Color(0xffff3333)
+                                            : _marketLabel))),
+                          ))),
+                );
+            return SafeArea(
+                top: false,
+                child: SizedBox(
+                  height: min(MediaQuery.sizeOf(context).height * .62, 500),
+                  child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 13),
+                      child: Column(children: [
+                        SizedBox(
+                            height: 56,
+                            child:
+                                Stack(alignment: Alignment.center, children: [
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 48),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(_tr('分时指标切换'),
+                                      style: const TextStyle(
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.w600)),
+                                ),
+                              ),
+                              Align(
+                                  alignment: Alignment.centerRight,
+                                  child: IconButton(
+                                      tooltip: _tr('关闭'),
+                                      icon: const Icon(Icons.close,
+                                          color: Colors.grey, size: 20),
+                                      onPressed: () => Navigator.pop(sheet))),
+                            ])),
+                        Expanded(
+                            child: ListView(children: [
+                          for (final primary in [
+                            true,
+                            if (_twoStudies) false
+                          ]) ...[
+                            Padding(
+                                padding: const EdgeInsets.fromLTRB(3, 14, 0, 8),
+                                child: Text(_tr(primary ? '第一副图' : '第二副图'),
+                                    style: const TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w600))),
+                            Row(children: [
+                              for (final item in _MinuteStudy.values)
+                                button(
+                                    _studyName(item),
+                                    (_firstStudy == item) == primary,
+                                    () => change(
+                                        primary ? item : _otherStudy(item),
+                                        _twoStudies)),
+                              const Spacer(),
+                            ]),
+                          ],
                         ])),
-                    Expanded(
-                        child: ListView(children: [
-                      for (final primary in [true, if (_twoStudies) false]) ...[
-                        Padding(
-                            padding: const EdgeInsets.fromLTRB(3, 14, 0, 8),
-                            child: Text(primary ? '第一副图' : '第二副图',
-                                style: const TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w600))),
                         Row(children: [
-                          for (final item in _MinuteStudy.values)
-                            button(
-                                _studyName(item),
-                                (_firstStudy == item) == primary,
-                                () => change(primary ? item : _otherStudy(item),
-                                    _twoStudies)),
+                          Text('${_tr('副图数量')}    ',
+                              style: const TextStyle(fontSize: 15)),
+                          button('1', !_twoStudies,
+                              () => change(_firstStudy, false)),
+                          button('2', _twoStudies,
+                              () => change(_firstStudy, true)),
                           const Spacer(),
                         ]),
-                      ],
-                    ])),
-                    Row(children: [
-                      const Text('副图数量    ', style: TextStyle(fontSize: 15)),
-                      button(
-                          '1', !_twoStudies, () => change(_firstStudy, false)),
-                      button('2', _twoStudies, () => change(_firstStudy, true)),
-                      const Spacer(),
-                    ]),
-                    const SizedBox(height: 9)
-                  ])),
-            ));
-      }),
+                        const SizedBox(height: 9)
+                      ])),
+                ));
+          })),
     );
   }
 
@@ -128,6 +144,7 @@ extension _MinuteControl on _TencentStockChartPageState {
           ? volume
           : CustomPaint(
               painter: _IntradayMacdPainter(
+                  strings: _tr,
                   points: data,
                   market: _market,
                   focusIndex: index,

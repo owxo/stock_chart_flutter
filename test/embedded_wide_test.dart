@@ -65,6 +65,59 @@ Finder _plot(String painter) => find.byWidgetPredicate((widget) =>
     widget is CustomPaint && widget.painter.runtimeType.toString() == painter);
 
 void main() {
+  testWidgets('Changing language keeps the fullscreen period and minute data',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    var requests = 0;
+    Future<void> show(Locale? locale) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Center(
+          child: TencentStockChartPage.embedded(
+            symbol: _symbol,
+            locale: locale,
+            // Keep scheduled refreshes outside this sequence of UI actions.
+            autoRefreshSeconds: 60,
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    await http.runWithClient(() async {
+      try {
+        await show(null);
+        await tester.tap(find.byTooltip('横屏查看'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('120分'));
+        await tester.pumpAndSettle();
+        expect(find.text('120分钟'), findsOneWidget);
+        final initial = requests;
+        await show(const Locale('en'));
+        expect(find.text('Watchlist'), findsOneWidget);
+        expect(find.text('120 min'), findsOneWidget);
+        expect(find.text('Unadjusted'), findsOneWidget);
+        expect(find.text('贵州茅台'), findsNWidgets(2));
+        await tester.tap(find.byTooltip('Exit fullscreen'));
+        await tester.pumpAndSettle();
+        expect(find.text('120m'), findsOneWidget);
+        await show(
+            const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'));
+        expect(find.text('120分鐘'), findsOneWidget);
+        expect(find.text('未復權'), findsOneWidget);
+        expect(find.byTooltip('圖表設定'), findsOneWidget);
+        expect(requests, initial);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    },
+        () => MockClient((request) {
+              requests++;
+              return _quotes(request);
+            }));
+  });
+
   for (final portrait in [true, false]) {
     testWidgets('Landscape quotes, tabs and single study (rotated: $portrait)',
         (tester) async {

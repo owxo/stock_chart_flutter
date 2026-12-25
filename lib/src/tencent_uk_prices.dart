@@ -86,8 +86,8 @@ extension _UkPrices on _TencentStockChartPageState {
     }
     final other = _otherUkPrices[feed];
     if (other != null) {
-      return '末根成交量未变，收盘价有差异 · 保留 ${_quotePrice(bar.close)}，'
-          '另报 ${_quotePrice(other)}';
+      return _tr('末根成交量未变，收盘价有差异 · 保留 {0}，另报 {1}',
+          [_quotePrice(bar.close), _quotePrice(other)]);
     }
     // A mismatch can be present on the first load, before any repeat call.
     final day = _dayCandles.lastOrNull;
@@ -109,9 +109,12 @@ extension _UkPrices on _TencentStockChartPageState {
     final rounded = _ukRounding(day, bar.close, bar.closeDecimals);
     // The general period check already explains a lower precision bar.
     if (rounded && _needsCloseCheck(bar)) return null;
-    final label = rounded ? '末根价差在舍入范围内' : '末根收盘价与日K不同';
-    return '$label · 本周期 ${bar.close.toStringAsFixed(bar.closeDecimals)} · '
-        '日K ${day.close.toStringAsFixed(day.closeDecimals)}';
+    final label = rounded ? _tr('末根价差在舍入范围内') : _tr('末根收盘价与日K不同');
+    return _tr('{0} · 本周期 {1} · 日K {2}', [
+      label,
+      bar.close.toStringAsFixed(bar.closeDecimals),
+      day.close.toStringAsFixed(day.closeDecimals)
+    ]);
   }
 
   // The daily response can contain a different quote even when the header
@@ -148,7 +151,13 @@ extension _UkPrices on _TencentStockChartPageState {
         continue;
       }
       final close = day.close.toStringAsFixed(day.closeDecimals);
-      return '${_dateLabel(day.time)} 日K收盘 $close · $source ${_quotePrice(value)} ${q.currency}';
+      return _tr('{0} 日K收盘 {1} · {2} {3} {4}', [
+        _dateLabel(day.time),
+        close,
+        _tr(source),
+        _quotePrice(value),
+        q.currency
+      ]);
     }
     return null;
   }
@@ -179,11 +188,11 @@ extension _UkPrices on _TencentStockChartPageState {
     final digits = q.previousCloseDecimals ?? q.decimals;
     final rounded = _ukRounding(previous, prior, digits);
     final close = previous.close.toStringAsFixed(previous.closeDecimals);
-    final values = '快照昨收 ${prior.toStringAsFixed(digits)} · '
-        '${_dateLabel(previous.time)} 未复权日K收盘 $close';
+    final values = _tr('快照昨收 {0} · {1} 未复权日K收盘 {2}',
+        [prior.toStringAsFixed(digits), _dateLabel(previous.time), close]);
     return (
-      label: rounded ? '昨收与日K精度不同' : '昨收与日K有差异',
-      notice: rounded ? '$values · 价差在舍入范围内' : values,
+      label: rounded ? _tr('昨收与日K精度不同') : _tr('昨收与日K有差异'),
+      notice: rounded ? _tr('{0} · 价差在舍入范围内', [values]) : values,
     );
   }
 
@@ -205,6 +214,7 @@ extension _UkPrices on _TencentStockChartPageState {
       return null;
     }
     final clock = _formatClock(q.time.hour * 60 + q.time.minute);
-    return '16:30 分时末价 ${_quotePrice(end.value)} · $clock 快照 ${_quotePrice(q.last)}';
+    return _tr('16:30 分时末价 {0} · {1} 快照 {2}',
+        [_quotePrice(end.value), clock, _quotePrice(q.last)]);
   }
 }

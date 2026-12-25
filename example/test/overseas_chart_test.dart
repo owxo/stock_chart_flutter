@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:stock_chart_flutter/stock_chart_flutter.dart';
+import 'package:stock_chart_flutter_example/example_language.dart';
 import 'package:stock_chart_flutter_example/overseas_chart.dart';
 import 'package:stock_chart_flutter_example/overseas_data.dart';
 
@@ -104,14 +105,18 @@ class _TestAssets extends CachingAssetBundle {
 }
 
 Widget _app(String ticker,
-        {AssetBundle? assets, bool showQuoteHeader = false}) =>
+        {AssetBundle? assets,
+        bool showQuoteHeader = false,
+        ExampleLanguage language = ExampleLanguage.zh}) =>
     MaterialApp(
         home: Scaffold(
             body: DefaultAssetBundle(
                 bundle: assets ?? _TestAssets(),
                 child: SingleChildScrollView(
                     child: OverseasChart(
-                        symbol: ticker, showQuoteHeader: showQuoteHeader)))));
+                        symbol: ticker,
+                        language: language,
+                        showQuoteHeader: showQuoteHeader)))));
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -166,6 +171,56 @@ void main() {
               return _reply(_day('AAPL'));
             }));
   });
+  testWidgets('Changing language keeps the session, candles and exchange time',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    int hits = 0;
+    Future<void> show(String ticker, ExampleLanguage language) async {
+      await tester
+          .pumpWidget(_app(ticker, language: language, showQuoteHeader: true));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+
+    await http.runWithClient(() async {
+      await show('AAPL', ExampleLanguage.zh);
+      await tester.tap(find.text('盘前'));
+      await tester.pumpAndSettle();
+      for (final (language, pre, eastern) in [
+        (ExampleLanguage.hant, '盤前', '美東時間'),
+        (ExampleLanguage.en, 'Pre-market', 'US Eastern time'),
+        (ExampleLanguage.ja, '寄り前', '米国東部時間'),
+        (ExampleLanguage.ko, '장전', '미 동부 시간')
+      ]) {
+        await show('AAPL', language);
+        expect(find.text(pre), findsOneWidget);
+        expect(find.textContaining('99.0000'), findsOneWidget);
+        expect(find.textContaining('$eastern 2026-12-24 08:00 USD'),
+            findsOneWidget);
+      }
+      expect(hits, 1);
+      await show('7203.T', ExampleLanguage.en);
+      await tester.tap(find.text('Weekly'));
+      await tester.pumpAndSettle();
+      expect(find.text('From daily bars'), findsOneWidget);
+      await show('7203.T', ExampleLanguage.ko);
+      expect(find.text('일봉 합산'), findsOneWidget);
+      expect(find.textContaining('도쿄 시간 2026-01-05 JPY'), findsOneWidget);
+      final chart = tester.widget<StockCandlestickChart>(
+          find.byWidgetPredicate((w) => w is StockCandlestickChart));
+      expect(chart.data, hasLength(2));
+      expect(chart.locale, const Locale('ko'));
+      expect(hits, 3);
+    },
+        () => MockClient((r) async {
+              hits++;
+              return _reply(
+                  r.url.path.endsWith('AAPL') ? _day('AAPL') : _tokyo());
+            }));
+  });
+
   if (const bool.fromEnvironment('TEST_OVERSEAS_ASSETS')) {
     const tickers = ['AAPL', 'TSLA', '^N225', '005930.KS', '7203.T'];
     test(

@@ -99,8 +99,8 @@ extension _TencentStockChartRightPanel on _TencentStockChartPageState {
                           padding: const EdgeInsets.symmetric(horizontal: 4),
                           minimumSize: const Size(48, 36),
                         ),
-                        child:
-                            const Text('回到最新', style: TextStyle(fontSize: 11)),
+                        child: Text(_tr('回到最新'),
+                            style: const TextStyle(fontSize: 11)),
                       ),
                     ),
                 ],
@@ -169,14 +169,17 @@ extension _TencentStockChartRightPanel on _TencentStockChartPageState {
               ),
             ),
           ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: selected ? _panelTheme.bullColor : _panelTheme.textColor,
-            ),
-          ),
+          child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                _tr(label),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color:
+                      selected ? _panelTheme.bullColor : _panelTheme.textColor,
+                ),
+              )),
         ),
       ),
     );
@@ -202,7 +205,7 @@ extension _TencentStockChartRightPanel on _TencentStockChartPageState {
             _buildMarketHeader('档位', widePrice: widePrice),
             for (final row in orderBook)
               _buildMarketRow(
-                row.label,
+                row.label(_tr),
                 row.priceText,
                 _formatPanelVolume(row.volume),
                 widePrice: widePrice,
@@ -223,7 +226,7 @@ extension _TencentStockChartRightPanel on _TencentStockChartPageState {
 
   Widget _buildDetailsToggle({required bool expanded}) {
     return Tooltip(
-      message: expanded ? '收起成交明细' : '展开成交明细',
+      message: _tr(expanded ? '收起成交明细' : '展开成交明细'),
       child: Semantics(
         button: true,
         child: InkWell(
@@ -240,9 +243,9 @@ extension _TencentStockChartRightPanel on _TencentStockChartPageState {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text(
-                    '明细',
-                    style: TextStyle(
+                  Text(
+                    _tr('明细'),
+                    style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                       color: Color(0xFF394755),
@@ -280,12 +283,11 @@ extension _TencentStockChartRightPanel on _TencentStockChartPageState {
     if (isLoading) {
       action = _buildPanelEmpty('正在加载明细…');
     } else if (loadFailed) {
-      action =
-          TextButton(onPressed: _loadTradeDetails, child: const Text('重试'));
+      action = TextButton(onPressed: _loadTradeDetails, child: Text(_tr('重试')));
     } else if (hasMore) {
       action = TextButton(
         onPressed: _loadTradeDetails,
-        child: const Text('加载更多'),
+        child: Text(_tr('加载更多')),
       );
     } else {
       action = null;
@@ -374,8 +376,8 @@ extension _TencentStockChartRightPanel on _TencentStockChartPageState {
       sum += trades[i].volume;
     }
     if (sum == volume) return null;
-    return '成交量有差异\n明细合计 ${_formatPanelVolume(sum)} 股\n'
-        '快照总量 ${_formatPanelVolume(volume)} 股';
+    return _tr('成交量有差异\n明细合计 {0} 股\n快照总量 {1} 股',
+        [_formatPanelVolume(sum), _formatPanelVolume(volume)]);
   }
 
   Widget _buildTradeRow(TencentTrade row, {required bool widePrice}) {
@@ -384,10 +386,10 @@ extension _TencentStockChartRightPanel on _TencentStockChartPageState {
     switch (row.side) {
       case TencentTradeSide.buy:
         color = _panelTheme.bullColor;
-        direction = '主动买入';
+        direction = _tr('主动买入');
       case TencentTradeSide.sell:
         color = _panelTheme.bearColor;
-        direction = '主动卖出';
+        direction = _tr('主动卖出');
       case TencentTradeSide.neutral:
       case TencentTradeSide.unknown:
         color = const Color(0xFF394755);
@@ -397,14 +399,14 @@ extension _TencentStockChartRightPanel on _TencentStockChartPageState {
     return Semantics(
       label: direction,
       hint: !row.hasPrice
-          ? '报价精度不足，成交价不可用'
+          ? _tr('报价精度不足，成交价不可用')
           : row.isBelowOneLot
-              ? '成交量不足 1 手'
+              ? _tr('成交量不足 1 手')
               : null,
       child: _buildMarketRow(
         row.time,
         row.priceText,
-        row.isBelowOneLot ? '<1手' : _formatPanelVolume(row.volume),
+        row.isBelowOneLot ? _tr('<1手') : _formatPanelVolume(row.volume),
         widePrice: widePrice,
         priceColor: row.hasPrice ? color : _panelTheme.textColor,
         volumeColor: color,
@@ -417,7 +419,7 @@ extension _TencentStockChartRightPanel on _TencentStockChartPageState {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6),
         child: Text(
-          message,
+          _tr(message),
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 11, color: _panelTheme.textColor),
         ),
@@ -426,13 +428,13 @@ extension _TencentStockChartRightPanel on _TencentStockChartPageState {
   }
 
   Widget _buildMarketHeader(String firstColumn, {required bool widePrice}) {
-    final units = _market == TencentMarket.us ? '股' : '手';
+    final units = _tr(_market == TencentMarket.us ? '股' : '手');
     return ColoredBox(
       color: const Color(0xFFEFF2F6),
       child: _buildMarketRow(
-        firstColumn,
-        '价格',
-        widePrice ? '$units数' : '量（$units）',
+        _tr(firstColumn),
+        _tr('价格'),
+        _tr(widePrice ? '{0}数' : '量（{0}）', [units]),
         widePrice: widePrice,
         priceColor: _panelTheme.textColor,
         volumeColor: _panelTheme.textColor,
