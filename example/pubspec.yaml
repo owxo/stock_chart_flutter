@@ -1,13 +1,17 @@
 name: stock_chart_flutter_example
 description: Example app for stock_chart_flutter.
+version: 0.2.0+1
 publish_to: none
 
 environment:
-  sdk: ">=3.0.0 <4.0.0"
+  sdk: ">=3.5.0 <4.0.0"
+  flutter: ">=3.29.0"
 
 dependencies:
   flutter:
     sdk: flutter
+  cupertino_icons: ^1.0.8
+  http: ^1.2.2
   stock_chart_flutter:
     path: ../
 
@@ -18,3 +22,10 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/fonts/OFL.txt
+    - assets/overseas/
+  fonts:
+    - family: ChartChinese
+      fonts:
+        - asset: assets/fonts/ChartChinese.ttf

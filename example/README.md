@@ -1,16 +1,24 @@
 # stock_chart_flutter_example
 
-A new Flutter project.
+Run the following commands in the `example` directory.
 
-## Getting Started
+```sh
+flutter pub get
+flutter run
+```
 
-This project is a starting point for a Flutter application.
+Enter a symbol such as `sz000001` to request quotes. To start the mobile
+comparison with the quote header and period controls visible, run
 
-A few resources to get you started if this is your first Flutter project:
+```sh
+flutter run -t lib/phone_comparison.dart
+```
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+Tap the quote to expand details. Pass `--dart-define=SHOW_QUOTE_HEADER=false`
+to hide both the header and the separator. Tap **切换品种** to switch
+instruments. Some fields and markets require a network connection and
+may be delayed or unavailable.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+The optional `dart tool/prepare_overseas.dart` step saves local replay data
+for selected overseas instruments before building. Generated responses
+are excluded from the repository and the published package.

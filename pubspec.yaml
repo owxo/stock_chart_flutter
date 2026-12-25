@@ -1,6 +1,6 @@
 name: stock_chart_flutter
-description: A Flutter stock chart package with candlestick and line charts, pinch zoom, pan, and crosshair.
-version: 0.1.2
+description: Flutter candlestick and intraday charts with zoom, pan, crosshairs, technical indicators, and an embeddable multi-market quote view.
+version: 0.2.0
 homepage: https://github.com/owxo/stock_chart_flutter
 repository: https://github.com/owxo/stock_chart_flutter
 issue_tracker: https://github.com/owxo/stock_chart_flutter/issues
@@ -20,8 +20,8 @@ platforms:
   windows:
 
 environment:
-  sdk: ">=3.0.0 <4.0.0"
-  flutter: ">=3.16.0"
+  sdk: ">=3.5.0 <4.0.0"
+  flutter: ">=3.29.0"
 
 dependencies:
   flutter:

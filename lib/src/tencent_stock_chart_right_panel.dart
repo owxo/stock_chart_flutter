@@ -1,885 +1,515 @@
 part of 'tencent_stock_chart_page.dart';
 
+// Stop at the loaded page boundary. A bouncing list can still be returning
+// from overscroll when an older page arrives and moves that boundary.
+class _TradeListPhysics extends ClampingScrollPhysics {
+  const _TradeListPhysics(this.readingOffset, {super.parent});
+
+  final double Function() readingOffset;
+
+  @override
+  _TradeListPhysics applyTo(ScrollPhysics? ancestor) =>
+      _TradeListPhysics(readingOffset, parent: buildParent(ancestor));
+
+  @override
+  double adjustPositionForNewDimensions({
+    required ScrollMetrics oldPosition,
+    required ScrollMetrics newPosition,
+    required bool isScrolling,
+    required double velocity,
+  }) {
+    // A larger viewport may temporarily clamp the last visible row. Layout
+    // corrections leave the controller's remembered reading offset intact.
+    final target = readingOffset();
+    if (!isScrolling &&
+        newPosition.viewportDimension < oldPosition.viewportDimension &&
+        target > newPosition.pixels) {
+      return target
+          .clamp(newPosition.minScrollExtent, newPosition.maxScrollExtent)
+          .toDouble();
+    }
+    return super.adjustPositionForNewDimensions(
+      oldPosition: oldPosition,
+      newPosition: newPosition,
+      isScrolling: isScrolling,
+      velocity: velocity,
+    );
+  }
+}
+
 extension _TencentStockChartRightPanel on _TencentStockChartPageState {
+  static const _panelTheme = _TencentStockChartPageState._chartTheme;
+
   Widget _buildIntradayRightPanel({
     required List<_OrderLevelRow> orderBook,
-    required List<_TradeRow> trades,
+    required List<TencentTrade> trades,
     required double? referencePrice,
-    required double? limitUp,
-    required double? limitDown,
+    required List<TencentTrade> detailsTrades,
+    required DateTime? detailsDate,
+    required bool isLoadingDetails,
+    required bool hasMoreDetails,
+    required bool detailsLoadFailed,
   }) {
-    const baseStyle = TextStyle(
-      fontSize: 12,
-      fontWeight: FontWeight.w600,
-      color: Color(0xFF6B7785),
-    );
-
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxHeight < 40) {
-          return _intradayRightTab == 0
-              ? _buildOrderBookList(
-                  orderBook,
-                  trades,
-                  referencePrice,
-                  limitUp: limitUp,
-                  limitDown: limitDown,
-                )
-              : _buildTradesList(trades, referencePrice);
+        // Give long prices room without shrinking the volume column for
+        // ordinary listings. Keep headers and rows on the same grid.
+        final widePrice = constraints.maxWidth < 180 &&
+            (orderBook.any((level) => level.priceText.length >= 8) ||
+                trades.take(4).any((trade) => trade.priceText.length >= 8) ||
+                (detailsTrades.firstOrNull?.priceText.length ?? 0) >= 8);
+        if (_embedded) {
+          return _embeddedMarketPanel(
+            constraints.maxHeight,
+            orderBook,
+            trades,
+            referencePrice,
+            widePrice: widePrice,
+            details: _intradayDetailsExpanded
+                ? KeyedSubtree(
+                    key: ValueKey(detailsDate),
+                    child: _buildExpandedTrades(
+                      detailsTrades,
+                      detailsDate,
+                      widePrice: widePrice,
+                      referencePrice: referencePrice,
+                      isLoading: isLoadingDetails,
+                      hasMore: hasMoreDetails,
+                      loadFailed: detailsLoadFailed,
+                    ),
+                  )
+                : null,
+          );
         }
+        if (_intradayDetailsExpanded) {
+          final toggle = _buildDetailsToggle(expanded: true);
+          if (constraints.maxHeight < 40) return toggle;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: toggle),
+                  if (_hasNewTrades)
+                    SizedBox(
+                      height: 36,
+                      child: TextButton(
+                        onPressed: _jumpToLatestTrades,
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          minimumSize: const Size(48, 36),
+                        ),
+                        child:
+                            const Text('回到最新', style: TextStyle(fontSize: 11)),
+                      ),
+                    ),
+                ],
+              ),
+              Expanded(
+                child: KeyedSubtree(
+                  key: ValueKey(detailsDate),
+                  child: _buildExpandedTrades(
+                    detailsTrades,
+                    detailsDate,
+                    widePrice: widePrice,
+                    isLoading: isLoadingDetails,
+                    hasMore: hasMoreDetails,
+                    loadFailed: detailsLoadFailed,
+                  ),
+                ),
+              ),
+            ],
+          );
+        }
+
+        final content = _buildCompactMarketList(
+          orderBook,
+          trades,
+          referencePrice,
+          widePrice: widePrice,
+        );
+        if (constraints.maxHeight < 40) return content;
 
         return Column(
           children: [
-            Container(
-              height: 31,
-              decoration: const BoxDecoration(
-                border: Border(bottom: BorderSide(color: Color(0xFFE6EBF2))),
-              ),
+            SizedBox(
+              height: 32,
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Expanded(
-                    child: InkWell(
-                      onTap: () => _setIntradayRightTab(0),
-                      child: Center(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 1),
-                          decoration: BoxDecoration(
-                            color: _intradayRightTab == 0
-                                ? const Color(0xFFFFECEC)
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(3),
-                          ),
-                          child: Text(
-                            '五档',
-                            style: baseStyle.copyWith(
-                              color: _intradayRightTab == 0
-                                  ? const Color(0xFFE53935)
-                                  : baseStyle.color,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: InkWell(
-                      onTap: () => _setIntradayRightTab(1),
-                      child: Center(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 1),
-                          decoration: BoxDecoration(
-                            color: _intradayRightTab == 1
-                                ? const Color(0xFFFFECEC)
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(3),
-                          ),
-                          child: Text(
-                            '成交',
-                            style: baseStyle.copyWith(
-                              color: _intradayRightTab == 1
-                                  ? const Color(0xFFE53935)
-                                  : baseStyle.color,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                      child: _buildPanelTab(
+                          0, _market == TencentMarket.us ? '盘口' : '五档')),
+                  Expanded(child: _buildPanelTab(1, '成交')),
                 ],
               ),
             ),
-            Container(
-              height: 1.5,
-              width: double.infinity,
-              color: const Color(0xFFF5F5F5),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Container(
-                      color: _intradayRightTab == 0
-                          ? const Color(0xFFE53935)
-                          : Colors.transparent,
-                    ),
-                  ),
-                  Expanded(
-                    child: Container(
-                      color: _intradayRightTab == 1
-                          ? const Color(0xFFE53935)
-                          : Colors.transparent,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: _intradayRightTab == 0
-                  ? _buildOrderBookList(
-                      orderBook,
-                      trades,
-                      referencePrice,
-                      limitUp: limitUp,
-                      limitDown: limitDown,
-                    )
-                  : _buildTradesList(trades, referencePrice),
-            ),
+            Expanded(child: content),
           ],
         );
       },
     );
   }
 
-  Widget _buildOrderBookList(
-    List<_OrderLevelRow> rows,
-    List<_TradeRow> trades,
-    double? referencePrice, {
-    required double? limitUp,
-    required double? limitDown,
-  }) {
-    final sells = rows.where((e) => e.isSell).toList();
-    final buys = rows.where((e) => !e.isSell).toList();
-    final topBig = sells.isEmpty
-        ? null
-        : sells.reduce((a, b) =>
-            _parseVolumeValue(a.volumeText) >= _parseVolumeValue(b.volumeText)
-                ? a
-                : b);
-    final bottomBig = buys.isEmpty
-        ? null
-        : buys.reduce((a, b) =>
-            _parseVolumeValue(a.volumeText) >= _parseVolumeValue(b.volumeText)
-                ? a
-                : b);
-    final maxVolume = rows.isEmpty
-        ? 1.0
-        : rows.map((e) => _parseVolumeValue(e.volumeText)).reduce(mathMax);
-    final sellTotal = sells.fold<double>(
-      0,
-      (sum, row) => sum + _parseVolumeValue(row.volumeText),
-    );
-    final buyTotal = buys.fold<double>(
-      0,
-      (sum, row) => sum + _parseVolumeValue(row.volumeText),
-    );
-    final total = sellTotal + buyTotal;
-    final sellRatio = total <= 0 ? 0.5 : (sellTotal / total).clamp(0.05, 0.95);
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final compact = constraints.maxHeight < 120;
-        if (compact) {
-          return ListView(
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            children: [
-              for (final row in sells.take(3))
-                _buildOrderRow(
-                  row,
-                  maxVolume,
-                  referencePrice,
-                  limitUp: limitUp,
-                  limitDown: limitDown,
-                ),
-              Container(
-                margin:
-                    const EdgeInsets.symmetric(horizontal: 4, vertical: 1.2),
-                height: 2,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(1),
-                  child: Stack(
-                    children: [
-                      Positioned.fill(
-                        child: Container(color: const Color(0xFF16A34A)),
-                      ),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: FractionallySizedBox(
-                          widthFactor: sellRatio,
-                          child: Container(color: const Color(0xFFE53935)),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              for (final row in buys.take(3))
-                _buildOrderRow(
-                  row,
-                  maxVolume,
-                  referencePrice,
-                  limitUp: limitUp,
-                  limitDown: limitDown,
-                ),
-              const SizedBox(height: 4),
-              _buildTradeDetailHeader(),
-              for (final row in trades.take(3))
-                _buildTradeDetailRow(
-                  row,
-                  referencePrice,
-                  emphasizeVolumeColor: true,
-                ),
-            ],
-          );
-        }
-
-        return Column(
-          children: [
-            Container(
-              width: double.infinity,
-              color: const Color(0xFFEEF9F1),
-              padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
-              child: Row(
-                children: [
-                  const Text(
-                    '大单',
-                    style: TextStyle(
-                      color: Color(0xFF16A34A),
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const Spacer(),
-                  Flexible(
-                    child: Text(
-                      topBig == null
-                          ? '--'
-                          : '${topBig.price.toStringAsFixed(2)}  *${topBig.volumeText}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.right,
-                      style: const TextStyle(
-                        color: Color(0xFF1F2937),
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              flex: 6,
-              child: Column(
-                children: [
-                  for (final row in sells)
-                    Expanded(
-                      child: _buildOrderRowFill(
-                        row,
-                        maxVolume,
-                        referencePrice,
-                        limitUp: limitUp,
-                        limitDown: limitDown,
-                      ),
-                    ),
-                  Container(
-                    margin: const EdgeInsets.symmetric(
-                        horizontal: 4, vertical: 1.2),
-                    height: 2,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(1),
-                      child: Stack(
-                        children: [
-                          Positioned.fill(
-                            child: Container(color: const Color(0xFF16A34A)),
-                          ),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: FractionallySizedBox(
-                              widthFactor: sellRatio,
-                              child: Container(color: const Color(0xFFE53935)),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  for (final row in buys)
-                    Expanded(
-                      child: _buildOrderRowFill(
-                        row,
-                        maxVolume,
-                        referencePrice,
-                        limitUp: limitUp,
-                        limitDown: limitDown,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            Container(
-              width: double.infinity,
-              color: const Color(0xFFFFF0F0),
-              padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
-              child: Row(
-                children: [
-                  const Text(
-                    '大单',
-                    style: TextStyle(
-                      color: Color(0xFFE53935),
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const Spacer(),
-                  Flexible(
-                    child: Text(
-                      bottomBig == null
-                          ? '--'
-                          : '${bottomBig.price.toStringAsFixed(2)}  *${bottomBig.volumeText}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.right,
-                      style: const TextStyle(
-                        color: Color(0xFF1F2937),
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            _buildTradeDetailHeader(),
-            Expanded(
-              flex: 2,
-              child: ListView.builder(
-                padding: EdgeInsets.zero,
-                itemCount: trades.length < 4 ? trades.length : 4,
-                itemBuilder: (context, index) {
-                  return _buildTradeDetailRow(
-                    trades[index],
-                    referencePrice,
-                    emphasizeVolumeColor: true,
-                  );
-                },
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildOrderRowFill(
-    _OrderLevelRow row,
-    double maxVolume,
-    double? referencePrice, {
-    required double? limitUp,
-    required double? limitDown,
-  }) {
-    final volume = _parseVolumeValue(row.volumeText);
-    final ratio = maxVolume <= 0 ? 0.2 : (volume / maxVolume).clamp(0.12, 1.0);
-    final outOfLimit = (limitUp != null && row.price > limitUp) ||
-        (limitDown != null && row.price < limitDown);
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0.2),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final available = constraints.maxWidth;
-          final compact = available < 112;
-          final labelW = compact ? 18.0 : 26.0;
-          final priceW = compact ? 34.0 : 46.0;
-          final gap = compact ? 2.0 : 3.0;
-          final volW = mathMax(18.0, available - labelW - priceW - gap);
-
-          return Container(
-            decoration: const BoxDecoration(
-              border: Border(
-                bottom: BorderSide(color: Color(0xFFF0F2F5)),
-              ),
-            ),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: labelW,
-                  child: Text(
-                    row.label,
-                    style: TextStyle(
-                      fontSize: compact ? 10 : 10.5,
-                      color: const Color(0xFF6B7785),
-                      height: 1.2,
-                    ),
-                  ),
-                ),
-                SizedBox(
-                  width: priceW,
-                  child: Text(
-                    row.price.toStringAsFixed(2),
-                    textAlign: TextAlign.right,
-                    style: TextStyle(
-                      fontSize: compact ? 11 : 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: outOfLimit
-                          ? const Color(0xFF9AA5B1)
-                          : _priceColor(row.price, referencePrice),
-                      height: 1.1,
-                    ),
-                  ),
-                ),
-                SizedBox(width: gap),
-                SizedBox(
-                  width: volW,
-                  child: Stack(
-                    alignment: Alignment.centerRight,
-                    children: [
-                      Container(
-                        width: volW * ratio,
-                        height: compact ? 14 : 16,
-                        color: outOfLimit
-                            ? const Color(0xFFEEF1F5)
-                            : row.isSell
-                                ? const Color(0xFFEAF8EE)
-                                : const Color(0xFFFFECEC),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                            vertical: 1.5, horizontal: 1),
-                        child: Text(
-                          row.volumeText,
-                          textAlign: TextAlign.right,
-                          style: TextStyle(
-                            fontSize: compact ? 10 : 10.5,
-                            color: const Color(0xFF111827),
-                            height: 1.1,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildOrderRow(
-    _OrderLevelRow row,
-    double maxVolume,
-    double? referencePrice, {
-    required double? limitUp,
-    required double? limitDown,
-  }) {
-    final volume = _parseVolumeValue(row.volumeText);
-    final ratio = maxVolume <= 0 ? 0.2 : (volume / maxVolume).clamp(0.12, 1.0);
-    final outOfLimit = (limitUp != null && row.price > limitUp) ||
-        (limitDown != null && row.price < limitDown);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0.4),
-      child: SizedBox(
-        height: 22.5,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final available = constraints.maxWidth;
-            final compact = available < 112;
-            final labelW = compact ? 18.0 : 26.0;
-            final priceW = compact ? 34.0 : 46.0;
-            final gap = compact ? 2.0 : 3.0;
-            final volW = mathMax(18.0, available - labelW - priceW - gap);
-
-            return Container(
-              decoration: const BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(color: Color(0xFFF0F2F5)),
-                ),
-              ),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: labelW,
-                    child: Text(
-                      row.label,
-                      style: TextStyle(
-                        fontSize: compact ? 10 : 10.5,
-                        color: const Color(0xFF6B7785),
-                        height: 1.2,
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    width: priceW,
-                    child: Text(
-                      row.price.toStringAsFixed(2),
-                      textAlign: TextAlign.right,
-                      style: TextStyle(
-                        fontSize: compact ? 11 : 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: outOfLimit
-                            ? const Color(0xFF9AA5B1)
-                            : _priceColor(row.price, referencePrice),
-                        height: 1.1,
-                      ),
-                    ),
-                  ),
-                  SizedBox(width: gap),
-                  SizedBox(
-                    width: volW,
-                    child: Stack(
-                      alignment: Alignment.centerRight,
-                      children: [
-                        Container(
-                          width: volW * ratio,
-                          height: compact ? 15 : 16.5,
-                          color: outOfLimit
-                              ? const Color(0xFFEEF1F5)
-                              : row.isSell
-                                  ? const Color(0xFFEAF8EE)
-                                  : const Color(0xFFFFECEC),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                              vertical: 1.5, horizontal: 1),
-                          child: Text(
-                            row.volumeText,
-                            textAlign: TextAlign.right,
-                            style: TextStyle(
-                              fontSize: compact ? 10 : 10.5,
-                              color: const Color(0xFF111827),
-                              height: 1.1,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  double _parseVolumeValue(String text) {
-    final t = text.trim();
-    if (t.endsWith('万')) {
-      final raw = double.tryParse(t.substring(0, t.length - 1)) ?? 0.0;
-      return raw * 10000;
-    }
-    return double.tryParse(t.replaceAll(',', '')) ?? 0.0;
-  }
-
-  Widget _buildTradesList(List<_TradeRow> trades, double? referencePrice) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final compact = constraints.maxHeight < 96;
-        if (compact) {
-          return ListView.builder(
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            itemCount: trades.length < 4 ? trades.length : 4,
-            itemBuilder: (context, index) {
-              final row = trades[index];
-              return Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 0.5),
-                child: SizedBox(
-                  height: 22,
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      return Row(
-                        children: [
-                          Expanded(
-                            flex: 32,
-                            child: Text(
-                              row.time,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 10,
-                                color: Color(0xFF6B7785),
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            flex: 28,
-                            child: Align(
-                              alignment: Alignment.centerRight,
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: Alignment.centerRight,
-                                child: Text(
-                                  row.price.toStringAsFixed(2),
-                                  textAlign: TextAlign.right,
-                                  maxLines: 1,
-                                  softWrap: false,
-                                  overflow: TextOverflow.visible,
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: referencePrice == null
-                                        ? (row.isUp
-                                            ? const Color(0xFFE53935)
-                                            : const Color(0xFF22A06B))
-                                        : _priceColor(
-                                            row.price, referencePrice),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            flex: 40,
-                            child: Text(
-                              row.volumeText,
-                              textAlign: TextAlign.right,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 10.5,
-                                color: Color(0xFF111827),
-                              ),
-                            ),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-                ),
-              );
-            },
-          );
-        }
-
-        final panelHeight = constraints.maxHeight;
-        final pieHeight = (panelHeight * 0.16).clamp(56.0, 78.0);
-        final statsHeight = (panelHeight * 0.34).clamp(104.0, 186.0);
-        final shouldUseScrollable = panelHeight < 290;
-
-        if (shouldUseScrollable) {
-          return ListView(
-            padding: EdgeInsets.zero,
-            children: [
-              _buildTradeSummary(
-                  pieHeight: pieHeight, statsHeight: statsHeight),
-              _buildTradeDetailHeader(),
-              const Divider(height: 1, color: Color(0xFFE6EBF2)),
-              for (final row in trades.take(20))
-                _buildTradeDetailRow(
-                  row,
-                  referencePrice,
-                  emphasizeVolumeColor: true,
-                ),
-            ],
-          );
-        }
-
-        return Column(
-          children: [
-            _buildTradeSummary(pieHeight: pieHeight, statsHeight: statsHeight),
-            _buildTradeDetailHeader(),
-            const Divider(height: 1, color: Color(0xFFE6EBF2)),
-            Expanded(
-              child: ListView.builder(
-                padding: EdgeInsets.zero,
-                itemCount: trades.length,
-                itemBuilder: (context, index) {
-                  return _buildTradeDetailRow(
-                    trades[index],
-                    referencePrice,
-                    emphasizeVolumeColor: true,
-                  );
-                },
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildTradeSummary({
-    required double pieHeight,
-    required double statsHeight,
-  }) {
-    return Column(
-      children: [
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(6, 6, 6, 4),
-          child: const Text(
-            '成交统计',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 11,
-              color: Color(0xFF4B5563),
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-        SizedBox(
-          height: pieHeight,
-          child: Row(
-            children: [
-              const Expanded(
-                child: Center(
-                  child: Text(
-                    '主\n动\n卖',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Color(0xFF16A34A),
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: 82,
-                child: CustomPaint(
-                  painter: _TradePiePainter(),
-                  child: const SizedBox.expand(),
-                ),
-              ),
-              const Expanded(
-                child: Center(
-                  child: Text(
-                    '主\n动\n买',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Color(0xFFE53935),
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        Container(
-          height: statsHeight,
-          margin: const EdgeInsets.fromLTRB(2, 2, 2, 4),
+  Widget _buildPanelTab(int index, String label) {
+    final selected = _intradayRightTab == index;
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: InkWell(
+        onTap: () => _setIntradayRightTab(index),
+        child: Container(
+          alignment: Alignment.center,
           decoration: BoxDecoration(
-            border: Border.all(color: const Color(0xFFD1D5DB)),
+            border: Border(
+              bottom: BorderSide(
+                color:
+                    selected ? _panelTheme.bullColor : const Color(0xFFE6EBF2),
+                width: selected ? 2 : 1,
+              ),
+            ),
           ),
-          child: Stack(
-            children: [
-              Positioned(
-                left: 0,
-                top: 0,
-                bottom: statsHeight / 2,
-                child: Container(width: 2, color: const Color(0xFFE53935)),
-              ),
-              Positioned(
-                left: 0,
-                top: statsHeight / 2,
-                bottom: 0,
-                child: Container(width: 2, color: const Color(0xFF16A34A)),
-              ),
-              const Column(
-                children: [
-                  _TradeStatRow('特大', '11.05万', '7%'),
-                  _TradeStatRow('大单', '16.68万', '10%'),
-                  _TradeStatRow('中单', '29.09万', '18%'),
-                  _TradeStatRow('小单', '30.89万', '19%'),
-                  _TradeStatRow('特大', '82024', '5%'),
-                  _TradeStatRow('大单', '10.69万', '7%'),
-                  _TradeStatRow('中单', '25.48万', '16%'),
-                  _TradeStatRow('小单', '28.37万', '18%'),
-                ],
-              ),
-            ],
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: selected ? _panelTheme.bullColor : _panelTheme.textColor,
+            ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildCompactMarketList(
+    List<_OrderLevelRow> orderBook,
+    List<TencentTrade> trades,
+    double? referencePrice, {
+    required bool widePrice,
+  }) {
+    return ListView(
+      key: PageStorageKey('tencent-market-$_intradayRightTab'),
+      padding: EdgeInsets.zero,
+      children: [
+        if (_intradayRightTab == 0)
+          if (orderBook.isEmpty)
+            SizedBox(
+                height: 48,
+                child: _buildPanelEmpty(
+                    _market == TencentMarket.us ? '暂无盘口数据' : '暂无五档数据'))
+          else ...[
+            _buildMarketHeader('档位', widePrice: widePrice),
+            for (final row in orderBook)
+              _buildMarketRow(
+                row.label,
+                row.priceText,
+                _formatPanelVolume(row.volume),
+                widePrice: widePrice,
+                priceColor: _priceColor(row.price, referencePrice),
+              ),
+          ],
+        _buildDetailsToggle(expanded: false),
+        if (trades.isEmpty)
+          SizedBox(height: 42, child: _buildPanelEmpty('暂无成交数据'))
+        else ...[
+          _buildMarketHeader('时间', widePrice: widePrice),
+          for (final row in trades.take(4))
+            _buildTradeRow(row, widePrice: widePrice),
+        ],
       ],
     );
   }
 
-  Widget _buildTradeDetailHeader() {
-    return Container(
-      width: double.infinity,
-      color: const Color(0xFFF1F1F1),
-      padding: const EdgeInsets.symmetric(vertical: 3.5),
-      child: const Text(
-        '明细  ▴',
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          fontSize: 10.5,
-          color: Color(0xFF6B7280),
-          fontWeight: FontWeight.w600,
+  Widget _buildDetailsToggle({required bool expanded}) {
+    return Tooltip(
+      message: expanded ? '收起成交明细' : '展开成交明细',
+      child: Semantics(
+        button: true,
+        child: InkWell(
+          onTap: _toggleTradeDetails,
+          child: Container(
+            alignment: Alignment.center,
+            height: 36,
+            decoration: const BoxDecoration(
+              color: Color(0xFFF7F9FC),
+              border: Border(bottom: BorderSide(color: Color(0xFFE6EBF2))),
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    '明细',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF394755),
+                    ),
+                  ),
+                  const SizedBox(width: 3),
+                  Icon(
+                    expanded
+                        ? Icons.keyboard_arrow_down_rounded
+                        : Icons.keyboard_arrow_up_rounded,
+                    size: 16,
+                    color: _panelTheme.textColor,
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildTradeDetailRow(
-    _TradeRow row,
-    double? referencePrice, {
-    required bool emphasizeVolumeColor,
+  Widget _buildExpandedTrades(
+    List<TencentTrade> trades,
+    DateTime? tradeDate, {
+    double? referencePrice,
+    required bool widePrice,
+    required bool isLoading,
+    required bool hasMore,
+    required bool loadFailed,
   }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0.5),
-      child: SizedBox(
-        height: 22.5,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final compact = constraints.maxWidth < 112;
-            return Row(
-              children: [
-                Expanded(
-                  flex: 32,
-                  child: Text(
-                    row.time,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: compact ? 9.5 : 10,
-                      color: const Color(0xFF6B7785),
-                    ),
-                  ),
-                ),
-                Expanded(
-                  flex: 28,
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerRight,
-                      child: Text(
-                        row.price.toStringAsFixed(2),
-                        textAlign: TextAlign.right,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.visible,
-                        style: TextStyle(
-                          fontSize: compact ? 10.5 : 11,
-                          fontWeight: FontWeight.w600,
-                          color: referencePrice == null
-                              ? (row.isUp
-                                  ? const Color(0xFFE53935)
-                                  : const Color(0xFF22A06B))
-                              : _priceColor(row.price, referencePrice),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Expanded(
-                  flex: 40,
-                  child: Text(
-                    row.volumeText,
-                    textAlign: TextAlign.right,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: compact ? 10 : 11,
-                      color: emphasizeVolumeColor
-                          ? (row.isUp
-                              ? const Color(0xFF16A34A)
-                              : const Color(0xFFE53935))
-                          : const Color(0xFF111827),
-                    ),
-                  ),
-                ),
-              ],
-            );
-          },
+    // Keep the same extent when a load/retry button changes into a progress
+    // label, even if a fling has already reached the end of this page.
+    final Widget? action;
+    if (isLoading) {
+      action = _buildPanelEmpty('正在加载明细…');
+    } else if (loadFailed) {
+      action =
+          TextButton(onPressed: _loadTradeDetails, child: const Text('重试'));
+    } else if (hasMore) {
+      action = TextButton(
+        onPressed: _loadTradeDetails,
+        child: const Text('加载更多'),
+      );
+    } else {
+      action = null;
+    }
+    final footer = action == null
+        ? null
+        : SizedBox(height: kMinInteractiveDimension, child: action);
+
+    if (trades.isEmpty) {
+      return footer == null
+          ? _buildPanelEmpty('暂无成交数据')
+          : Center(child: footer);
+    }
+
+    final notice =
+        footer == null ? _tradeVolumeNotice(trades, tradeDate) : null;
+    final headers = [
+      if (notice != null)
+        ColoredBox(
+          color: const Color(0xFFFFF6E6),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+            child: Text(notice,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 11, color: Color(0xFF895000))),
+          ),
+        ),
+      if (!_embedded) _buildMarketHeader('时间', widePrice: widePrice),
+    ];
+    return ListView.builder(
+      key: const ValueKey('tencent-expanded-trades'),
+      controller: _tradeDetailsScroll,
+      // Both modes keep the newest record at offset zero. Older pages
+      // extend the opposite edge without changing the reading position.
+      reverse: _embedded,
+      physics: _TradeListPhysics(() => _tradeReadingOffset),
+      padding: EdgeInsets.zero,
+      itemCount: headers.length + trades.length + (footer == null ? 0 : 1),
+      itemBuilder: (context, index) {
+        if (_embedded) {
+          if (index < trades.length) {
+            return _embeddedTrade(trades[index], referencePrice, widePrice);
+          }
+          return footer ?? headers.single;
+        }
+        if (index < headers.length) return headers[index];
+        final tradeIndex = index - headers.length;
+        return tradeIndex < trades.length
+            ? _buildTradeRow(trades[tradeIndex], widePrice: widePrice)
+            : footer!;
+      },
+    );
+  }
+
+  // An intraday quote and the last print can be from different polls. Only
+  // compare a complete tape with a matching end-of-session volume counter.
+  String? _tradeVolumeNotice(List<TencentTrade> trades, DateTime? date) {
+    if (_market != TencentMarket.us ||
+        date == null ||
+        _hasNewTrades ||
+        _failed.contains(_Feed.trades) ||
+        _failed.contains(_Feed.minute) ||
+        trades.isEmpty ||
+        trades.last.sequence != 0 ||
+        trades.first.sequence != trades.length - 1) {
+      return null;
+    }
+    final quote = _snapshot;
+    final volume = quote?.volume;
+    final close = _intradayLine.lastOrNull;
+    if (quote == null ||
+        quote.isInactive ||
+        volume == null ||
+        volume <= 0 ||
+        !DateUtils.isSameDay(date, quote.time) ||
+        close is! TencentMinutePoint ||
+        !DateUtils.isSameDay(date, close.time) ||
+        close.time.hour != 16 ||
+        close.time.minute != 0 ||
+        close.cumulativeVolume != volume) {
+      return null;
+    }
+    var sum = 0.0;
+    for (var i = 0; i < trades.length; i++) {
+      if (trades[i].sequence != trades.length - i - 1) return null;
+      sum += trades[i].volume;
+    }
+    if (sum == volume) return null;
+    return '成交量有差异\n明细合计 ${_formatPanelVolume(sum)} 股\n'
+        '快照总量 ${_formatPanelVolume(volume)} 股';
+  }
+
+  Widget _buildTradeRow(TencentTrade row, {required bool widePrice}) {
+    final Color color;
+    final String? direction;
+    switch (row.side) {
+      case TencentTradeSide.buy:
+        color = _panelTheme.bullColor;
+        direction = '主动买入';
+      case TencentTradeSide.sell:
+        color = _panelTheme.bearColor;
+        direction = '主动卖出';
+      case TencentTradeSide.neutral:
+      case TencentTradeSide.unknown:
+        color = const Color(0xFF394755);
+        direction = null;
+    }
+
+    return Semantics(
+      label: direction,
+      hint: !row.hasPrice
+          ? '报价精度不足，成交价不可用'
+          : row.isBelowOneLot
+              ? '成交量不足 1 手'
+              : null,
+      child: _buildMarketRow(
+        row.time,
+        row.priceText,
+        row.isBelowOneLot ? '<1手' : _formatPanelVolume(row.volume),
+        widePrice: widePrice,
+        priceColor: row.hasPrice ? color : _panelTheme.textColor,
+        volumeColor: color,
+      ),
+    );
+  }
+
+  Widget _buildPanelEmpty(String message) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Text(
+          message,
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 11, color: _panelTheme.textColor),
         ),
       ),
     );
   }
+
+  Widget _buildMarketHeader(String firstColumn, {required bool widePrice}) {
+    final units = _market == TencentMarket.us ? '股' : '手';
+    return ColoredBox(
+      color: const Color(0xFFEFF2F6),
+      child: _buildMarketRow(
+        firstColumn,
+        '价格',
+        widePrice ? '$units数' : '量（$units）',
+        widePrice: widePrice,
+        priceColor: _panelTheme.textColor,
+        volumeColor: _panelTheme.textColor,
+        height: 23,
+      ),
+    );
+  }
+
+  Widget _buildMarketRow(
+    String leading,
+    String price,
+    String volume, {
+    required bool widePrice,
+    required Color priceColor,
+    Color volumeColor = const Color(0xFF394755),
+    double? height,
+  }) {
+    Widget cell(
+      String value,
+      Alignment alignment,
+      Color color, {
+      FontWeight fontWeight = FontWeight.w400,
+    }) {
+      return FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: alignment,
+        child: Text(
+          value,
+          maxLines: 1,
+          softWrap: false,
+          style: TextStyle(
+            fontSize: 11,
+            color: color,
+            fontWeight: fontWeight,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      height: height ?? 27,
+      padding: EdgeInsets.symmetric(
+        horizontal: widePrice ? 3 : 7,
+        vertical: 3,
+      ),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: Color(0xFFEFF2F6))),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            flex: widePrice ? 36 : 38,
+            child: cell(leading, Alignment.centerLeft, _panelTheme.textColor),
+          ),
+          const SizedBox(width: 3),
+          Expanded(
+            flex: widePrice ? 45 : 34,
+            child: cell(
+              price,
+              Alignment.centerRight,
+              priceColor,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(width: 3),
+          Expanded(
+            flex: widePrice ? 19 : 32,
+            child: cell(volume, Alignment.centerRight, volumeColor),
+          ),
+        ],
+      ),
+    );
+  }
 }
+
+String _formatPanelVolume(double volume) => volume == volume.truncateToDouble()
+    ? volume.toStringAsFixed(0)
+    : volume.toString();
