@@ -1,6 +1,6 @@
 name: stock_chart_flutter_example
 description: Example app for stock_chart_flutter.
-version: 0.2.1+2
+version: 0.2.2+3
 publish_to: none
 
 environment:

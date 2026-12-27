@@ -234,7 +234,8 @@ void main() {
       expect(y('卖4') - y('卖5'), closeTo(31.5, 1));
       final bidBar = find.byWidgetPredicate(
           (w) => w is ColoredBox && w.color == const Color(0xFFE73030));
-      final panel = find.byKey(const PageStorageKey('tencent-market-0'));
+      final panel =
+          find.byKey(const PageStorageKey(('tencent-market', _symbol, true)));
       expect(tester.getSize(bidBar).height, 2);
       expect(tester.getSize(bidBar).width,
           closeTo(tester.getSize(panel).width * 150 / 550, .01));
@@ -636,6 +637,16 @@ void main() {
             expect(find.text('五档买量'), etf ? findsOneWidget : findsNothing);
             expect(find.text('买5'), findsOneWidget);
             expect(find.text('卖5'), findsOneWidget);
+            if (!etf) {
+              await tester.tap(find.byTooltip('横屏查看'));
+              await tester.pumpAndSettle();
+              await tester.tap(find.text('成交'));
+              await tester.pumpAndSettle();
+              await tester.tap(find.byTooltip('退出全屏'));
+              await tester.pumpAndSettle();
+              expect(find.text('买5'), findsOneWidget);
+              expect(find.text('卖5'), findsOneWidget);
+            }
             await tester.tap(find.text('明细'));
             await tester.pumpAndSettle();
             expect(find.text('卖1'), findsOneWidget);
@@ -658,12 +669,42 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(320, 568));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await _run(tester, () async {
-      for (final label in ['成交', '明细', '五档']) {
+      for (final label in ['五档', '成交', '明细', '五档']) {
         await tester.tap(find.text(label));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(find.text('明细').hitTestable(), findsOneWidget);
+        if (label == '五档') {
+          for (final row in ['五档卖量', '卖5', '卖1', '买1', '买5', '五档买量']) {
+            expect(find.text(row).hitTestable(), findsOneWidget);
+          }
+        }
       }
+    });
+  });
+
+  testWidgets('A one-sided book fits its actual rows without false totals',
+      (tester) async {
+    await _run(tester, () async {
+      expect(find.text('五档卖量'), findsNothing);
+      expect(find.text('五档买量'), findsNothing);
+      expect(find.text('卖1'), findsNothing);
+      expect(find.text('买1').hitTestable(), findsOneWidget);
+      expect(find.text('买5').hitTestable(), findsOneWidget);
+      final rowHeight = tester.getCenter(find.text('买2')).dy -
+          tester.getCenter(find.text('买1')).dy;
+      expect(rowHeight, greaterThan(32));
+      await tester.tap(find.text('明细'));
+      await tester.pumpAndSettle();
+      expect(find.text('买1'), findsOneWidget);
+      expect(find.text('买2'), findsNothing);
+    }, respond: (request) async {
+      final response = await _quotes(request);
+      if (!request.url.path.endsWith('/minute/query')) return response;
+      final result = jsonDecode(response.body);
+      final fields = result['data'][_symbol]['qt'][_symbol] as List;
+      fields.fillRange(19, 29, '0');
+      return http.Response(jsonEncode(result), 200);
     });
   });
 }

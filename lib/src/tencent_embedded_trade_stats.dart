@@ -36,14 +36,12 @@ extension _TradeStatistics on _TencentStockChartPageState {
       return _printStats(trades, height, summaryOnly: summaryOnly);
     }
     final symbol = _symbol;
-    final amount = _orderBook?.matchedClosingAmount(quote);
     return _DailyPrintChoice(
       tr: _tr,
       key: ValueKey((
         symbol,
         date,
         quote.open,
-        amount,
         quote.high,
         quote.low,
         quote.last,
@@ -52,16 +50,6 @@ extension _TradeStatistics on _TencentStockChartPageState {
       )),
       load: () => _quoteDataSource.fetchDayPrints(symbol,
           quote: quote, previousClose: prior!, session: date!),
-      loadTencent: amount == null
-          ? null
-          : (cancelled, progress) => _quoteDataSource.fetchTencentDayPrints(
-              symbol,
-              quote: quote,
-              previousClose: prior!,
-              session: date!,
-              closingAmount: amount,
-              cancelled: cancelled,
-              progress: progress),
       render: (day, offset) => _printStats(trades, height - offset, day: day),
     );
   }
@@ -189,12 +177,8 @@ extension _TradeStatistics on _TencentStockChartPageState {
           trades.first.time
         ]);
       } else {
-        final fromTencent = day.tencentAmount != null;
-        final checks = fromTencent
-            ? _tr('腾讯分页交易日与收盘快照一致，序号连续至 0。成交额 {0} 元，与收盘快照逐元一致。总量差额限 0.1%。',
-                [day.tencentAmount])
-            : _tr(
-                '东财仅提供时分秒。日期取自腾讯收盘快照，已核对市场、代码、昨收和最高价。总量差额限 0.5%。仅统计单次返回，无法排除缺笔。');
+        final checks = _tr(
+            '东财仅提供时分秒。日期取自腾讯收盘快照，已核对市场、代码、昨收和最高价。总量差额限 0.5%。仅统计单次返回，无法排除缺笔。');
         final ranges = day.priceRanges;
         final range = ranges == null
             ? _tr('最高、最低价一致。')
@@ -205,7 +189,7 @@ extension _TradeStatistics on _TencentStockChartPageState {
             '分笔合计 {7} 手，与腾讯收盘快照相差 {8} 手。整手取整可能引入差异。'
             '排除开盘匹配前与收盘后的 {9} 条，{10} 条集合竞价记作未知方向。分组末价可能遗漏组内极值，不能反映每笔委托。下方明细仍为腾讯分笔。\n\n',
             [
-              _tr(fromTencent ? '腾讯分组成交' : '东方财富分笔'),
+              _tr('东方财富分笔'),
               _dateLabel(day.date),
               records.first.time,
               records.last.time,
@@ -502,64 +486,50 @@ class _TradePie extends CustomPainter {
 }
 
 // Isolate an explicitly requested comparison from the Tencent detail tape.
-// The visible tab owns the request token so leaving it stops pagination.
+// Discard stale responses when the user cancels or switches tabs.
 class _DailyPrintChoice extends StatefulWidget {
   const _DailyPrintChoice(
       {required super.key,
       required this.tr,
       required this.load,
-      required this.loadTencent,
       required this.render});
   final ChartStrings tr;
   final Future<DailyPrintSummary> Function() load;
-  final Future<DailyPrintSummary> Function(
-      bool Function() cancelled, void Function(int, int) progress)? loadTencent;
   final Widget Function(DailyPrintSummary?, double) render;
   @override
   State<_DailyPrintChoice> createState() => _DailyPrintChoiceState();
 }
 
 class _DailyPrintChoiceState extends State<_DailyPrintChoice> {
-  final _cache = <bool, DailyPrintSummary>{};
-  DailyPrintSummary? _day;
-  bool _busy = false, _tencent = false;
+  DailyPrintSummary? _cached, _day;
+  bool _busy = false;
   int _token = 0;
   String? _error;
-  (int, int)? _progress;
 
   void _cancel() => setState(() {
         _token++;
         _busy = false;
-        _progress = null;
       });
 
-  Future<void> _switch(bool tencent) async {
+  Future<void> _showDay() async {
     if (_busy) return;
     final token = ++_token;
     bool cancelled() => !mounted || token != _token;
     setState(() {
-      _tencent = tencent;
-      _day = _cache[tencent];
+      _day = _cached;
       _busy = _day == null;
       _error = null;
-      _progress = null;
     });
     if (!_busy) return;
     try {
-      final data = tencent
-          ? await widget.loadTencent!(cancelled, (page, total) {
-              if (!cancelled()) setState(() => _progress = (page, total));
-            })
-          : await widget.load();
-      if (!cancelled()) setState(() => _day = _cache[tencent] = data);
+      final data = await widget.load();
+      if (!cancelled()) setState(() => _day = _cached = data);
     } catch (e) {
       if (!cancelled()) {
         setState(() => _error =
             e is FormatException && e.source == null && e.message.length <= 16
                 ? e.message
-                : tencent
-                    ? '腾讯暂不可用'
-                    : '东财暂不可用');
+                : '东财暂不可用');
       }
     } finally {
       if (!cancelled()) setState(() => _busy = false);
@@ -600,8 +570,6 @@ class _DailyPrintChoiceState extends State<_DailyPrintChoice> {
     }
 
     final tr = widget.tr;
-    final hasTencent = widget.loadTencent != null;
-    final progress = _progress;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (day != null) ...[
         line(tr('返回近期分笔'), tap: () => setState(() => _day = null)),
@@ -609,21 +577,10 @@ class _DailyPrintChoiceState extends State<_DailyPrintChoice> {
             '${_dateLabel(day.date)} · ${day.rows.first.time.substring(0, 5)}–${day.rows.last.time.substring(0, 5)}'),
         if (day.rangeNotice != null) line(tr(day.rangeNotice!), alert: true),
       ] else if (_busy) ...[
-        line(!_tencent
-            ? tr('核对当日分笔…')
-            : progress == null
-                ? tr('腾讯加载中…')
-                : tr('腾讯 {0}/{1} 页', [progress.$1, progress.$2])),
+        line(tr('核对当日分笔…')),
         line(tr('取消加载'), tap: _cancel),
       ] else ...[
-        if (hasTencent)
-          line(tr(_error != null && _tencent ? '重试腾讯当日分笔' : '腾讯当日分笔'),
-              tap: () => _switch(true)),
-        line(
-            tr(_error != null && !_tencent
-                ? (hasTencent ? '重试东财当日分笔' : '重试当日分笔')
-                : (hasTencent ? '东财当日分笔' : '当日分笔')),
-            tap: () => _switch(false)),
+        line(tr(_error != null ? '重试东财当日分笔' : '东财当日分笔'), tap: _showDay),
         if (_error != null) line(tr(_error!), alert: true),
       ],
       widget.render(day, offset),

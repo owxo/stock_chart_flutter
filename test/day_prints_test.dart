@@ -196,7 +196,7 @@ void main() {
   });
 
   testWidgets(
-      'Tencent paging is opt-in, cancellable and stops when leaving the tab',
+      'Post-close panel omits Tencent day paging but keeps recent trades',
       (tester) async {
     int pages = 0;
     final fields = List.filled(36, '')
@@ -251,33 +251,21 @@ void main() {
                     width: 390,
                     child: TencentStockChartPage.embedded(symbol: _symbol)))));
         await tester.pumpAndSettle();
-        await tap('成交');
+        for (final label in ['成交', '五档', '成交']) {
+          await tap(label);
+          await tester.pumpAndSettle();
+          expect(find.textContaining('腾讯当日分笔'), findsNothing);
+          expect(find.text('东财当日分笔'),
+              label == '成交' ? findsOneWidget : findsNothing);
+          expect(find.text('近期 2 笔'),
+              label == '成交' ? findsOneWidget : findsNothing);
+        }
         expect(pages, 0);
-        expect(find.text('东财当日分笔'), findsOneWidget);
-        await tap('腾讯当日分笔');
-        expect(find.text('腾讯 1/2 页'), findsOneWidget);
-        await tap('取消加载');
-        await tester.pump(const Duration(milliseconds: 300));
+        await tap('明细');
+        await tester.pumpAndSettle();
+        expect(find.textContaining('腾讯当日分笔'), findsNothing);
+        // Opening the regular tape still requests its own first page.
         expect(pages, 1);
-        await tap('腾讯当日分笔');
-        await tap('五档');
-        await tester.pump(const Duration(milliseconds: 300));
-        expect(pages, 2);
-        await tap('成交');
-        await tap('腾讯当日分笔');
-        await tester.pump(const Duration(milliseconds: 300));
-        await tester.pumpAndSettle();
-        expect(pages, 4);
-        expect(find.text('未覆盖最低价'), findsOneWidget);
-        await tap('腾讯分组 100 条');
-        await tester.pumpAndSettle();
-        expect(find.textContaining('成交额 $_amount 元'), findsOneWidget);
-        expect(find.textContaining('12.03–12.13'), findsOneWidget);
-        await tester.tap(find.byTooltip('关闭'));
-        await tester.pumpAndSettle();
-        await tap('返回近期分笔');
-        await tap('腾讯当日分笔');
-        expect(pages, 4);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
       }
@@ -340,10 +328,10 @@ void main() {
         await tap('成交');
         expect(find.text('近期 2 笔'), findsOneWidget);
         expect(daily, 0);
-        await tap('当日分笔');
+        await tap('东财当日分笔');
         expect(find.text('东财暂不可用'), findsOneWidget);
         expect(find.text('近期 2 笔'), findsOneWidget);
-        await tap('重试当日分笔');
+        await tap('重试东财当日分笔');
         await tester.pump(const Duration(seconds: 4));
         await tester.pumpAndSettle();
         expect(daily, 2);
@@ -364,7 +352,7 @@ void main() {
         await tester.pumpAndSettle();
         await tap('返回近期分笔');
         expect(find.text('近期 2 笔'), findsOneWidget);
-        await tap('当日分笔');
+        await tap('东财当日分笔');
         expect(find.text('东财 6 条'), findsOneWidget);
         expect(daily, 2);
       } finally {

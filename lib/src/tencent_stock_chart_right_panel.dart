@@ -192,7 +192,7 @@ extension _TencentStockChartRightPanel on _TencentStockChartPageState {
     required bool widePrice,
   }) {
     return ListView(
-      key: PageStorageKey('tencent-market-$_intradayRightTab'),
+      key: PageStorageKey(('tencent-market', _symbol, _intradayRightTab)),
       padding: EdgeInsets.zero,
       children: [
         if (_intradayRightTab == 0)

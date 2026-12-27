@@ -1,3 +1,14 @@
+## 0.2.2
+
+- Remove the Tencent day trade button from trade statistics. Keep recent
+  trades, trade details and the optional Eastmoney comparison.
+- Fit five-level totals on narrower screens, size sparse books by the
+  available levels, and restore the bond book on leaving landscape.
+  Keep the last Hong Kong bid visible below a history notice.
+- Remember order book scroll positions separately for each symbol and tab.
+- Include English and Simplified Chinese guides for the package, example
+  app and commercial support.
+
 ## 0.2.1
 
 - Add optional per-widget `locale` to both `TencentStockChartPage` constructors

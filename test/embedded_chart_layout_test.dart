@@ -111,7 +111,8 @@ void main() {
 
     expect(find.byType(Scaffold), findsNothing);
     check(517);
-    final rightColumn = find.byKey(const PageStorageKey('tencent-market-0'));
+    final rightColumn =
+        find.byKey(const PageStorageKey(('tencent-market', '', true)));
     expect(tester.getTopLeft(rightColumn).dx - tester.getTopLeft(frame).dx,
         closeTo(271, 1));
     await select(tester, '成交');

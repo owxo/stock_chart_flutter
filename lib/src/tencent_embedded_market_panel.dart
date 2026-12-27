@@ -1,5 +1,6 @@
 part of 'tencent_stock_chart_page.dart';
 
+const _depthTotalHeight = 30.0;
 const _bidRed = Color(0xFFFF0000);
 const _askGreen = Color(0xFF009900);
 const _marketInk = Color(0xFF323232);
@@ -51,12 +52,22 @@ extension _EmbeddedMarketPanel on _TencentStockChartPageState {
     final tabHeight = showTabs ? (expanded ? 22.5 : 25.0) : 0.0;
     final toggleHeight = min(expanded ? 19.0 : 25.0, height);
     final bodyHeight = height - tabHeight - toggleHeight;
-    final depth = _intradayRightTab == 0;
-    final totals =
-        !bond && depth && book.length == 10 && bodyHeight >= 340 && _lotReadout;
+    // Bonds have no trade tab in portrait, even after viewing trades in landscape.
+    final depth = bond || _intradayRightTab == 0;
     final preview = bodyHeight >= 20 ? trades.firstOrNull : null;
     final previewHeight = preview == null ? min(30.0, bodyHeight / 3) : 20.0;
     final available = bodyHeight - previewHeight;
+    const minimumRowHeight = 21.0;
+    const separator = 6.0;
+    final gap = book.isNotEmpty && book.first.isBid != book.last.isBid
+        ? separator
+        : 0.0;
+    final totals = !bond &&
+        depth &&
+        book.length == 10 &&
+        _lotReadout &&
+        available >=
+            minimumRowHeight * book.length + gap + 2 * _depthTotalHeight;
     final bookTab = us ? '明细' : '五档';
     final best = (expanded || us) && depth && bodyHeight >= 90
         ? book.where((row) => row.level == 1).toList()
@@ -135,7 +146,7 @@ extension _EmbeddedMarketPanel on _TencentStockChartPageState {
         if (!expanded)
           Expanded(
               child: ListView(
-            key: PageStorageKey('tencent-market-$_intradayRightTab'),
+            key: PageStorageKey(('tencent-market', _symbol, depth)),
             primary: false,
             padding: EdgeInsets.zero,
             children: [
@@ -147,9 +158,12 @@ extension _EmbeddedMarketPanel on _TencentStockChartPageState {
                     book,
                     referencePrice,
                     widePrice,
-                    ((available - 6 - (totals ? 60 : 0)) / 10)
-                        .clamp(21.0, bond ? 44.0 : 32.0)
+                    ((available - gap - (totals ? 2 * _depthTotalHeight : 0)) /
+                            book.length)
+                        .clamp(minimumRowHeight,
+                            bond || book.length < 10 ? 44.0 : 32.0)
                         .toDouble(),
+                    separatorHeight: separator,
                     totals: totals)
               else if (trades.isNotEmpty)
                 _recentStats(trades, available)
@@ -427,7 +441,7 @@ extension _EmbeddedMarketPanel on _TencentStockChartPageState {
       }
     }
     Widget sum(String title, double volume, Color color) => Container(
-        height: 30,
+        height: _depthTotalHeight,
         padding: const EdgeInsets.only(left: 2.5, right: 1.5),
         child: Row(children: [
           Expanded(
@@ -758,7 +772,9 @@ class _HongKongBookState extends State<_HongKongBook> {
 
   Widget _levels(double height) {
     final count = details ? 1 : 10;
-    final row = max(13.0, (height - 3) / (2 * count));
+    // A history notice can take one line above the book. Fit all twenty
+    // levels down to a 12 pt row, then let the list scroll.
+    final row = max(12.0, (height - 3) / (2 * count));
     Widget level(int i, bool buy) {
       final item = (buy ? book.bids : book.asks)[i];
       final name = _tr(buy ? '买{0}' : '卖{0}', [i + 1]);
