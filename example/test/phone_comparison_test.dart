@@ -269,6 +269,7 @@ void main() {
       'hk01211',
       'usAAPL.OQ',
       'usTSLA.OQ',
+      'usCLRB.OQ',
       'ukHSBA',
       'jp7203',
       'kr005930'

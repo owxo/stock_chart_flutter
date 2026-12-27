@@ -326,34 +326,42 @@ class _InstrumentViewState extends State<_InstrumentView> {
           if (_period == _Period.line)
             KeyedSubtree(
                 key: const ValueKey('intraday'),
-                child: _result(
-                    _line,
-                    '新浪财经图表',
-                    (data) => Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (instrument.domestic)
-                                _note([
-                                  tr('新浪财经'),
-                                  tr('交易日 {0} · 分时至 {1}', [
-                                    stamp(data.last.time, 10),
-                                    stamp(data.last.time, 16).substring(11)
-                                  ]),
-                                  tr('可能延迟')
-                                ].join(' · ')),
-                              AspectRatio(
-                                  aspectRatio: 390 /
-                                      (instrument.domestic
-                                          ? 474
-                                          : instrument == Instrument.spotGold
-                                              ? 325
-                                              : 370),
-                                  child: _TimeChart(instrument, data,
-                                      instrument.domestic ? _quote : null, tr)),
-                            ])))
-          else
+                child: _result(_line, '新浪财经图表', (data) {
+                  final session = instrument.domestic
+                      ? instrument.quoteSession(data.first.time, data.last.time)
+                      : null;
+                  return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (instrument.domestic)
+                          _note([
+                            tr('新浪财经'),
+                            tr('交易日 {0} · 分时至 {1}', [
+                              stamp(data.last.time, 10),
+                              stamp(data.last.time, 16).substring(11)
+                            ]),
+                            tr('可能延迟')
+                          ].join(' · ')),
+                        AspectRatio(
+                            aspectRatio: 390 /
+                                (instrument.domestic
+                                    ? 474
+                                    : instrument == Instrument.spotGold
+                                        ? 325
+                                        : 370),
+                            child: _TimeChart(
+                                instrument,
+                                data,
+                                instrument.domestic ? _quote : null,
+                                tr,
+                                session)),
+                        _note(instrument.hours(tr.call, session: session)),
+                      ]);
+                }))
+          else ...[
             _result(_bars, '新浪财经图表', _renderBars),
-          _note(instrument.hours(tr.call)),
+            _note(instrument.hours(tr.call)),
+          ],
         ]));
   }
 }

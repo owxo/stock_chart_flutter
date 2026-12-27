@@ -33,7 +33,7 @@ constraint. Existing chart constructors still work.
 
 ```yaml
 dependencies:
-  stock_chart_flutter: ^0.2.3
+  stock_chart_flutter: ^0.2.4
 ```
 
 For network quotes, declare `android.permission.INTERNET` in the Android
@@ -267,7 +267,7 @@ You can also swipe the language row. The app keeps the current symbol
 and period when you change languages, and keeps the language when you
 switch instruments.
 
-Use **Symbols** to choose among 34 instruments. The default stock view
+Use **Symbols** to choose among 35 instruments. The default stock view
 uses Tencent quotes. Tap or hold to inspect a point. The expanded view
 retains the current symbol and offers a collapsible instrument list.
 
@@ -507,12 +507,29 @@ price may be available in the quote details.
 
 ### Comparing snapshots and charts
 
-During US and UK stock trading hours the chart shows the snapshot and the latest
-chart reading with their own times and prices. The minute label identifies
-a time bucket. Hover over the row or tap it to see both session totals.
-For raw candles, the comparison uses the daily quote attached to the
-response, even on weekly and monthly charts. The intraday rounding notice
-shares this row so the chart and trades stay in place when it appears.
+Intraday charts omit the snapshot comparison, rounding message and routine
+date reminder. The quote header keeps the reported percentage. A rounding
+conflict still hides the intraday percentage scale. On unadjusted US and UK
+candles, tap or hover over the comparison row for the snapshot and the
+daily quote attached to the candle response, even on weekly and monthly charts.
+
+### Trading calendars
+
+The chart uses exchange-local dates, including US and UK daylight saving
+time. Mainland China, Beijing, Hong Kong, Tokyo and Seoul use annual
+exceptions for 2024–2027. US and UK rules were checked for 2024–2028.
+Outside those years recurring rules still apply. New ad hoc closures need
+a calendar update. The app does not download a holiday list at runtime.
+
+On a short session, the intraday and five-day charts omit repeated closing
+quotes. New auction trades and counter corrections remain visible. A US
+closing print reported one minute late is included in the closing minute
+only when a matching snapshot confirms the time, price and cumulative
+volume. In the embedded chart, use **Chart settings** to restore the
+original timeline. Select **usCLRB.OQ** in the phone example to inspect
+Cellectar Biosciences. Exchange holidays do not override FX or CFD feeds.
+
+### Quote updates
 
 If two snapshots for the same listing, currency and status have the same
 timestamp during continuous trading, the larger daily share count wins.
@@ -598,7 +615,7 @@ amount represents principal. When the displayed price change rounds to zero
 but the reported percentage is nonzero, the quote uses that percentage for
 direction and flags the limited precision in the details.
 If the last and previous close round to the same price despite a reported
-move, the intraday chart explains why its percentage scale is hidden.
+move, the intraday chart hides its percentage scale.
 For US and UK quotes this also applies when the displayed prices differ
 and rounding can explain a mismatch with the reported percentage.
 The quote bar keeps the provider's percentage. For active US stocks with

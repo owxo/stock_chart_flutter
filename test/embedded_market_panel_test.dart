@@ -13,6 +13,7 @@ Future<http.Response> _quotes(http.Request request,
     {int newest = 121,
     bool depth = true,
     bool bestOnly = false,
+    String date = _date,
     List<String>? minutes}) async {
   final path = request.url.path;
   final params = request.url.queryParameters;
@@ -40,7 +41,7 @@ Future<http.Response> _quotes(http.Request request,
       ..[2] = symbol.startsWith('us') ? 'AAPL.OQ' : symbol.substring(2)
       ..[3] = '359.200'
       ..[4] = '350.000'
-      ..[30] = '${_date}093100';
+      ..[30] = '${date}093100';
     if (depth) {
       fields[9] = '358.800';
       fields[10] = '3500';
@@ -53,7 +54,7 @@ Future<http.Response> _quotes(http.Request request,
     }
     data[symbol] = {
       'data': {
-        'date': _date,
+        'date': date,
         'data': minutes ?? ['0930 359.000 40 14360', '0931 359.200 100 35912']
       },
       'qt': {symbol: fields},
@@ -120,7 +121,7 @@ void main() {
         }
       },
           symbol: 'hk00700',
-          respond: (r) => _quotes(r, minutes: [
+          respond: (r) => _quotes(r, date: '20261224', minutes: [
                 '1159 359.000 40 14360',
                 '1200 359.100 80 28724',
                 for (int m = 780; m <= 960; m++)

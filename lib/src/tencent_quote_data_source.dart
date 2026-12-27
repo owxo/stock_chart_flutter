@@ -4,6 +4,7 @@ import 'dart:math' show pow;
 
 import 'package:http/http.dart' as http;
 
+import 'exchange_calendar.dart';
 import 'models/candle_data.dart';
 import 'models/line_point.dart';
 

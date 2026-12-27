@@ -4,6 +4,8 @@ import 'dart:math' show max, min, pi, pow;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'chart_strings.dart';
+import 'exchange_calendar.dart';
+import 'tencent_regular_session.dart';
 import 'hong_kong_depth.dart';
 import 'models/candle_data.dart';
 import 'models/line_point.dart';
@@ -373,7 +375,8 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
       _groupMinutes ? _fiveMinuteLine : _fiveDayLine;
 
   void _updateFiveDayLine() {
-    final checked = _checkedFiveDayLine();
+    final checked =
+        regularEquityMinutes(_checkedFiveDayLine(), _market, _snapshot);
     if (identical(checked, _fiveDayLine)) return;
     _fiveDayLine = checked;
     _fiveMinuteLine = _canGroupMinutes ? fiveMinuteSeries(checked) : const [];
@@ -391,7 +394,8 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
             p.cumulativeVolume == 0)) {
       return const [];
     }
-    if (!_enabled(_ChartOption.afterHours) && _regularMinutes != null) {
+    if (_regularMinutes != null &&
+        (!_embedded || !_enabled(_ChartOption.afterHours))) {
       return _regularMinutes!;
     }
     return _intradayLine;
@@ -524,7 +528,7 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
   bool get _showVolume =>
       hasTencentVolume(_symbol) && _enabled(_ChartOption.volume);
 
-  LiveQuoteComparison? _liveComparison(_Feed feed, {String? precisionNotice}) {
+  LiveQuoteComparison? _liveComparison(_Feed feed) {
     if (!_usesStockMinute || _overviewOpen || _symbolIssue != null) return null;
     final quote = _isUkStock ? _ukQuote : _snapshot;
     if (quote == null) return null;
@@ -542,7 +546,6 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
       price: _quotePrice(quote.last),
       bar: bar is TencentCandle ? bar : null,
       minute: minute is TencentMinutePoint ? minute : null,
-      precisionNotice: precisionNotice,
     );
   }
 
@@ -1393,24 +1396,16 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
     ];
   }
 
-  String? _historyNotice(DateTime? last) {
+  String? _historyNotice(DateTime? last, {bool showCutoff = true}) {
     if (last == null) return null;
     final reference = _session ?? _dayCandles.lastOrNull?.time;
     if (_snapshot?.isInactive == true ||
         (reference != null && last.isBefore(DateUtils.dateOnly(reference)))) {
       return _tr('历史行情 · 截至 {0}', [_dateLabel(last)]);
     }
-    // Feeds for a dormant listing can all agree on an old date. Avoid
-    // claiming a trading halt based on the local clock or a market holiday.
-    final today = DateUtils.dateOnly(DateTime.now());
-    final previousWeekday = DateUtils.addDaysToDate(
-        today,
-        switch (today.weekday) {
-          DateTime.monday => -3,
-          DateTime.sunday => -2,
-          _ => -1,
-        });
-    if (last.isBefore(previousWeekday)) {
+    if (!showCutoff) return null;
+    final completed = lastCompletedSession(_market.name, DateTime.now());
+    if (DateTime.utc(last.year, last.month, last.day).isBefore(completed)) {
       return _tr('行情截至 {0}', [_dateLabel(last)]);
     }
     return null;
@@ -1472,7 +1467,7 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
     return last;
   }
 
-  String? _quoteStatus({String? precisionNotice, String? retainedNotice}) {
+  String? _quoteStatus({String? retainedNotice}) {
     if (!_hasSymbol) return null;
     if (_symbolIssue == TencentSymbolIssue.wrongVenue) {
       return _tr('美股代码与交易所不匹配，请核对后缀或使用简码');
@@ -1524,8 +1519,7 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
       }
       if (minute && _failed.contains(_Feed.snapshot)) return _tr('报价刷新失败');
       if (minute && _failed.contains(_Feed.trades)) return _tr('成交明细刷新失败');
-      return _lineNotice(line,
-          minute: minute, precisionNotice: precisionNotice);
+      return _lineNotice(line, minute: minute);
     }
 
     final last = _candles(feed).lastOrNull;
@@ -1617,19 +1611,13 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
     final candleWarning =
         _failed.contains(active) ? null : _candleWarnings[active]?.format(_tr);
     final warning = _slowNotice ?? candleWarning;
-    // Keep intermittent rounding notices inside the live comparison row.
-    // A separate banner would move the chart and trade panel on each tick.
-    final precisionNotice = active == _Feed.minute && _roundedIntradayChange
-        ? _tr('分时价格精度有限，已隐藏涨跌幅刻度')
-        : null;
-    final comparison =
-        _liveComparison(active, precisionNotice: precisionNotice);
+    // Snapshot comparisons and rounding checks must not insert rows
+    // above the intraday plot. Keep the precision guard on the axis.
+    final comparison = active == _Feed.minute ? null : _liveComparison(active);
     final retained = _usesStockMinute ? candleWarning : null;
     final quoteStatus =
         (stamp == null && comparison == null ? _slowNotice : null) ??
-            _quoteStatus(
-                retainedNotice: comparison == null ? retained : null,
-                precisionNotice: comparison == null ? precisionNotice : null);
+            _quoteStatus(retainedNotice: comparison == null ? retained : null);
     final fiveDay = quoteStatus == null ? null : _newerFiveDay;
     final loading =
         _hasSymbol && _symbolIssue == null && !_completed.contains(active);
@@ -1875,9 +1863,11 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
 
   Widget _linePlot(List<LinePoint> data, double? base, {bool fiveDay = false}) {
     final mode = fiveDay ? _TimeAxisMode.multiDay : _TimeAxisMode.intraday;
-    final regularClose = !fiveDay && _market == TencentMarket.mainland
-        ? _mainlandCloseMinute
-        : null;
+    final regularClose = fiveDay || data.isEmpty
+        ? null
+        : _market == TencentMarket.mainland
+            ? _mainlandCloseMinute
+            : exchangeCloseMinute(_market.name, data.first.time);
     final index = fiveDay ? _fiveDayFocusIndex : _intradayFocusIndex;
     final grouped = fiveDay && _groupMinutes;
     final slot = index != null && index >= 0 && index < data.length
@@ -2496,8 +2486,43 @@ class _LineAxis {
       {required TencentMarket market}) {
     // Tencent supplies wall-clock times in the market's own time zone.
     openMinute = market == TencentMarket.uk ? 8 * 60 : 9 * 60 + 30;
-    final continuous = market == TencentMarket.us || market == TencentMarket.uk;
+    if (mode == _TimeAxisMode.multiDay && points.isNotEmpty) {
+      // Each day has its own clock, even when a five-day chart spans both
+      // ordinary and half sessions. Reserve equally wide date columns.
+      final sessions = <_LineAxis>[];
+      var stride = 0;
+      for (var start = 0; start < points.length;) {
+        final t = points[start].time;
+        var end = start + 1;
+        while (
+            end < points.length && DateUtils.isSameDay(points[end].time, t)) {
+          end++;
+        }
+        final day = _LineAxis(
+            points.sublist(start, end), _TimeAxisMode.intraday,
+            market: market);
+        sessions.add(day);
+        stride = max(stride, day.totalSlots + 1);
+        days.add(t.year * 10000 + t.month * 100 + t.day);
+        start = end;
+      }
+      for (final (index, day) in sessions.indexed) {
+        final duration = day.totalSlots + 1;
+        for (final slot in day.slots) {
+          slots.add(index * stride + (slot * stride / duration).round());
+        }
+      }
+      segments = max(5, days.length);
+      totalSlots = segments * stride;
+      middleSlot = totalSlots ~/ 2;
+      closeMinute = points.last.time.hour * 60 + points.last.time.minute;
+      return;
+    }
+    final continuous = market.usesUsMinute;
     final hongKong = market == TencentMarket.hongKong;
+    final date = points.firstOrNull?.time;
+    final scheduled =
+        date == null ? null : exchangeCloseMinute(market.name, date);
     const reopen = 13 * 60;
     final morningSlots = hongKong ? 150 : 120;
     var lastMorning = openMinute + morningSlots;
@@ -2511,9 +2536,12 @@ class _LineAxis {
     // The last morning point and the 13:00 reopening have different prices
     // and volumes. Compress the lunch break without merging those points.
     final afternoonSlot = lastMorning - openMinute + 1;
+    final shortHk =
+        hongKong && scheduled == 720 && points.every((p) => p.time.hour < 13);
     var lastSlot = switch (market) {
-      TencentMarket.us => 16 * 60 - openMinute,
-      TencentMarket.uk => 16 * 60 + 30 - openMinute,
+      TencentMarket.us => (scheduled ?? 960) - openMinute,
+      TencentMarket.uk => (scheduled ?? 990) - openMinute,
+      TencentMarket.hongKong when shortHk => lastMorning - openMinute,
       TencentMarket.hongKong => afternoonSlot + 180,
       TencentMarket.mainland
           when points.firstOrNull is TencentMinutePoint &&
@@ -2521,7 +2549,6 @@ class _LineAxis {
         afternoonSlot + 150,
       _ => _intradayTotalSlots + 1,
     };
-    middleSlot = continuous ? lastSlot ~/ 2 : morningSlots;
     for (final point in points) {
       final minute = point.time.hour * 60 + point.time.minute;
       final int slot;
@@ -2536,22 +2563,12 @@ class _LineAxis {
       // Retain the timestamp without joining across unreported minutes.
       if (slot > lastSlot) lastSlot = slot;
     }
-    closeMinute =
-        continuous ? openMinute + lastSlot : reopen + lastSlot - afternoonSlot;
-    if (mode == _TimeAxisMode.intraday) {
-      segments = 4;
-      totalSlots = lastSlot;
-      return;
-    }
-    final stride = lastSlot + 1;
-    for (var i = 0; i < points.length; i++) {
-      final t = points[i].time;
-      final key = t.year * 10000 + t.month * 100 + t.day;
-      if (days.isEmpty || days.last != key) days.add(key);
-      slots[i] += (days.length - 1) * stride;
-    }
-    segments = days.length < 5 ? 5 : days.length;
-    totalSlots = segments * stride;
+    closeMinute = continuous || shortHk
+        ? openMinute + lastSlot
+        : reopen + lastSlot - afternoonSlot;
+    middleSlot = continuous || shortHk ? lastSlot ~/ 2 : morningSlots;
+    segments = 4;
+    totalSlots = lastSlot;
   }
 
   final slots = <int>[];

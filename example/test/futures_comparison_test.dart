@@ -277,6 +277,39 @@ void main() {
     expect(() => Instrument.csi300.slot(stop), throwsFormatException);
     expect(Instrument.treasury.format(110.45), '110.450');
   });
+  test('SHFE first day after a holiday omits the cancelled night only', () {
+    const gold = Instrument.shanghaiGold;
+    final opening = DateTime.utc(2026, 10, 8, 9);
+    final closing = DateTime.utc(2026, 10, 8, 15);
+    final session = gold.quoteSession(opening, closing);
+    expect(session.start, gold.slot(opening, quote: true));
+    expect(session.end, gold.slot(closing, quote: true));
+    expect(session.segments.first.$1, 540);
+    expect(gold.hours((s) => s, session: session), isNot(contains('21:00')));
+    // Real quotes take precedence over the scheduled exception.
+    expect(gold.quoteSession(DateTime.utc(2026, 10, 8, 21), closing).start, 0);
+    expect(
+        gold
+            .quoteSession(
+                DateTime.utc(2026, 10, 12, 9), DateTime.utc(2026, 10, 12, 15))
+            .start,
+        0);
+  });
+  test('T2703 trades only the morning on its last trading day', () {
+    const t = Instrument.treasury;
+    final opening = DateTime.utc(2027, 3, 12, 9, 30);
+    final morning = DateTime.utc(2027, 3, 12, 11, 30);
+    final session = t.quoteSession(opening, morning);
+    expect(session.end, 120);
+    expect(session.segments, [(570, 690)]);
+    expect(t.quoteSession(opening, DateTime.utc(2027, 3, 12, 13)).end, 255);
+    expect(
+        t
+            .quoteSession(DateTime.utc(2027, 3, 11, 9, 30),
+                DateTime.utc(2027, 3, 11, 11, 30))
+            .end,
+        255);
+  });
   test(
       'Price and size must agree with direct top-of-book before exposing depth',
       () {

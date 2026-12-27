@@ -1,3 +1,4 @@
+import 'exchange_calendar.dart';
 import 'models/candle_data.dart';
 import 'models/line_point.dart';
 import 'tencent_quote_data_source.dart';
@@ -170,11 +171,12 @@ int? quoteLagSeconds(String symbol, DateTime stamp, DateTime received) {
       now.weekday > DateTime.friday) {
     return null;
   }
-  final hk = symbol.startsWith('hk');
-  final close = hk
-      ? 16 * 60
-      : 15 * 60 +
-          ((isTencentBondRepo(symbol) || isTencentLateBond(symbol)) ? 30 : 0);
+  final market = TencentMarket.of(symbol);
+  final scheduled = exchangeCloseMinute(market.name, now);
+  if (scheduled == null) return null;
+  final hk = market == TencentMarket.hongKong;
+  final close = scheduled +
+      ((isTencentBondRepo(symbol) || isTencentLateBond(symbol)) ? 30 : 0);
   final morningEnd = hk ? 12 * 60 : 11 * 60 + 30;
   final quoteMinute = stamp.hour * 60 + stamp.minute;
   final minute = now.hour * 60 + now.minute;

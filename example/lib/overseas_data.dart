@@ -4,6 +4,8 @@ import 'dart:math' show max, min;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart' show AssetBundle;
 import 'package:http/http.dart' as http;
+// ignore: implementation_imports
+import 'package:stock_chart_flutter/src/exchange_calendar.dart';
 import 'package:stock_chart_flutter/stock_chart_flutter.dart';
 
 enum OverseasFeed { minute, fiveDays, daily }
@@ -233,7 +235,15 @@ OverseasSeries parseOverseas(Map data, String symbol, OverseasFeed feed,
     } else if (session == OverseasSession.regular) {
       add(periods);
     }
-    if (windows.isEmpty && current is Map) add(current[session.name]);
+    if (current is Map) {
+      final latest = current[session.name];
+      if (windows.isEmpty) {
+        add(latest);
+      } else if (latest is Map && latest['start'] is int) {
+        final day = _dayOf(wall(latest['start'], latest['gmtoffset'] as int?));
+        if (!windows.any((w) => _dayOf(w.start) == day)) add(latest);
+      }
+    }
     if (windows.isNotEmpty) hours[session] = windows;
   }
   final stamps = data['timestamp'] as List? ?? const [];
@@ -242,12 +252,16 @@ OverseasSeries parseOverseas(Map data, String symbol, OverseasFeed feed,
   final bars = <DateTime, CandleData>{};
   final missingDays = <DateTime>{};
   final openingPrices = <DateTime, double>{};
-  final openings = <DateTime, DateTime>{};
+  final regularByDay = <DateTime, TradingHours>{};
   for (final w in hours[OverseasSession.regular] ?? const <TradingHours>[]) {
     final day = _dayOf(w.start);
-    if (!openings.containsKey(day) || w.start.isBefore(openings[day]!)) {
-      openings[day] = w.start;
-    }
+    final prior = regularByDay[day];
+    regularByDay[day] = prior == null
+        ? w
+        : (
+            start: w.start.isBefore(prior.start) ? w.start : prior.start,
+            end: w.end.isAfter(prior.end) ? w.end : prior.end,
+          );
   }
   for (var i = 0; i < stamps.length; i++) {
     final stamp = stamps[i];
@@ -286,10 +300,22 @@ OverseasSeries parseOverseas(Map data, String symbol, OverseasFeed feed,
           volume: volume);
     } else {
       if (close == null) continue;
+      final day = _dayOf(time);
       var session = OverseasSession.regular;
       if (hasExtendedHours(symbol) && feed == OverseasFeed.minute) {
-        final regular = hours[OverseasSession.regular]?.lastOrNull;
-        if (regular == null) throw const FormatException('Missing session');
+        // Around a holiday, currentTradingPeriod may refer to the next
+        // exchange day. Only use the calendar if this day has no window.
+        var regular = regularByDay[day];
+        if (regular == null) {
+          final end = exchangeCloseMinute('us', day);
+          if (end == null) throw const FormatException('Missing session');
+          regular = (
+            start: day.add(const Duration(hours: 9, minutes: 30)),
+            end: day.add(Duration(minutes: end))
+          );
+          regularByDay[day] = regular;
+          (hours[OverseasSession.regular] ??= []).add(regular);
+        }
         // The closing auction prints at the exact regular-session boundary.
         session = time.isBefore(regular.start)
             ? OverseasSession.pre
@@ -299,8 +325,8 @@ OverseasSeries parseOverseas(Map data, String symbol, OverseasFeed feed,
                 : OverseasSession.regular;
       }
       // A late first print cannot recover the missing opening interval.
-      final day = _dayOf(time);
-      if (session == OverseasSession.regular && openings[day] == time) {
+      if (session == OverseasSession.regular &&
+          regularByDay[day]?.start == time) {
         final open = _price(field('open'));
         if (open != null) openingPrices[day] = open;
       }

@@ -358,7 +358,7 @@ extension _TencentStockChartRightPanel on _TencentStockChartPageState {
     }
     final quote = _snapshot;
     final volume = quote?.volume;
-    final close = _intradayLine.lastOrNull;
+    final close = _visibleIntraday.lastOrNull;
     if (quote == null ||
         quote.isInactive ||
         volume == null ||
@@ -366,8 +366,8 @@ extension _TencentStockChartRightPanel on _TencentStockChartPageState {
         !DateUtils.isSameDay(date, quote.time) ||
         close is! TencentMinutePoint ||
         !DateUtils.isSameDay(date, close.time) ||
-        close.time.hour != 16 ||
-        close.time.minute != 0 ||
+        close.time.hour * 60 + close.time.minute !=
+            exchangeCloseMinute('us', close.time) ||
         close.cumulativeVolume != volume) {
       return null;
     }

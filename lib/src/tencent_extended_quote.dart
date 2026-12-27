@@ -64,6 +64,8 @@ TencentExtendedQuote? _readExtendedQuote(
   if (code != null && code != snapshot.code && code != 'us${snapshot.code}') {
     return null;
   }
+  final cutoff = exchangeCloseMinute('us', session);
+  if (cutoff == null) return null;
   final close = snapshot.last;
   final zone = raw['season'];
   final time = _parseMarketTimestamp(raw['time']);
@@ -77,7 +79,7 @@ TencentExtendedQuote? _readExtendedQuote(
       !sameDay(snapshot.time) ||
       snapshot.time.hour * 60 + snapshot.time.minute < 570 ||
       !time.isAfter(snapshot.time) ||
-      time.hour < 16 ||
+      time.hour * 60 + time.minute < cutoff ||
       time.isAfter(DateTime(session.year, session.month, session.day, 20))) {
     return null;
   }

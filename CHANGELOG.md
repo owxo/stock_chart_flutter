@@ -1,3 +1,12 @@
+## 0.2.4
+
+- Use exchange calendars for holidays and early closes. Trim repeated closing
+  quotes and keep confirmed closing trades on intraday and five-day charts.
+- Hide routine intraday comparison, date and rounding notices. Keep the
+  percentage scale guard and add Cellectar Biosciences to the phone demo.
+- Respect dated overseas trading windows and adjust the futures example
+  for nights before holidays and the final treasury futures trading day.
+
 ## 0.2.3
 
 - Keep all ten positions in the embedded mainland order book when bids or

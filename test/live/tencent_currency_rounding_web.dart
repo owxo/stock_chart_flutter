@@ -221,7 +221,14 @@ void main() {
       (tester) async {
     await _preview(tester, (client) async {
       var conflicts = 0;
-      final symbols = ['usBBIG', 'usINKW', 'ukECR', 'usQCOM', 'ukLLOY'];
+      final symbols = [
+        'usCLRB',
+        'usBBIG',
+        'usINKW',
+        'ukECR',
+        'usQCOM',
+        'ukLLOY'
+      ];
       // Penny shares sometimes round both prices to the same value. Keep
       // looking for a real unequal pair before declaring coverage.
       for (final symbol in [
@@ -251,7 +258,7 @@ void main() {
             painter.points.last.value == last) {
           conflicts++;
           expect(painter.showPercentages, isFalse, reason: symbol);
-          expect(find.textContaining('已隐藏涨跌幅刻度'), findsOneWidget);
+          expect(find.textContaining('已隐藏涨跌幅刻度'), findsNothing);
         } else if (delta <= 0.005 && last != prior) {
           expect(painter.showPercentages, isTrue, reason: symbol);
           expect(find.textContaining('已隐藏涨跌幅刻度'), findsNothing);

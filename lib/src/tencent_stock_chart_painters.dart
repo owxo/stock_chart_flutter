@@ -23,8 +23,12 @@ void _shadeAfterHours(
   if (regularCloseMinute == null || axis.closeMinute <= regularCloseMinute) {
     return;
   }
-  final extra = axis.closeMinute - regularCloseMinute;
-  final start = rect.right - rect.width * extra / axis.totalSlots;
+  // A restored HK afternoon excludes the lunch break from the horizontal
+  // scale. On a half day the close belongs to the morning segment.
+  final closeSlot = regularCloseMinute == 720
+      ? regularCloseMinute - axis.openMinute
+      : axis.totalSlots - (axis.closeMinute - regularCloseMinute);
+  final start = rect.left + rect.width * closeSlot / axis.totalSlots;
   canvas.drawRect(Rect.fromLTRB(start, rect.top, rect.right, rect.bottom),
       Paint()..color = const Color(0x0F536FAC));
   canvas.drawLine(
@@ -385,7 +389,15 @@ class _IntradayPricePainter extends CustomPainter {
     if (axisMode == _TimeAxisMode.intraday) {
       times.draw(_formatClock(axis.openMinute), Offset(rect.left, timeY),
           alignment: Alignment.centerLeft);
-      times.draw(_formatClock(axis.closeMinute), Offset(rect.right, timeY),
+      final cutoff = regularCloseMinute;
+      final trailing = _formatClock(axis.closeMinute);
+      final separateClose = cutoff != null &&
+          cutoff < axis.closeMinute &&
+          (market == TencentMarket.uk || market == TencentMarket.us) &&
+          rect.width >= 240;
+      times.draw(
+          separateClose ? '${_formatClock(cutoff)} / $trailing' : trailing,
+          Offset(rect.right, timeY),
           alignment: Alignment.centerRight);
       times.draw(
           _formatClock(axis.openMinute + axis.middleSlot),

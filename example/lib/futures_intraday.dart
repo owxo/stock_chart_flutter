@@ -1,7 +1,9 @@
 part of 'futures_comparison.dart';
 
 class _TimeChart extends StatefulWidget {
-  const _TimeChart(this.instrument, this.points, this.snapshot, this.tr);
+  const _TimeChart(
+      this.instrument, this.points, this.snapshot, this.tr, this.session);
+  final FuturesSession? session;
   final ExampleLanguage tr;
   final Future<FuturesQuote>? snapshot;
   final Instrument instrument;
@@ -20,8 +22,9 @@ class _TimeChartState extends State<_TimeChart> {
     final points = widget.points;
     final index = _active ?? points.length - 1;
     final point = points[index];
-    final length = instrument.domestic
-        ? instrument.quoteSlots
+    final session = widget.session;
+    final length = session != null
+        ? session.end - session.start
         : instrument.forex
             ? instrument.forexSpan
             : math.max(1, points.last.slot);
@@ -29,9 +32,10 @@ class _TimeChartState extends State<_TimeChart> {
       final sidebar = instrument.domestic && _side && box.maxWidth >= 310;
       final sideWidth = sidebar ? box.maxWidth * .305 : 0.0;
       void focus(Offset pos) {
-        final slot = (pos.dx - _Plot.inset) /
-            (box.maxWidth - sideWidth - _Plot.inset * 2) *
-            length;
+        final slot = (session?.start ?? 0) +
+            (pos.dx - _Plot.inset) /
+                (box.maxWidth - sideWidth - _Plot.inset * 2) *
+                length;
         var lo = 0, hi = points.length - 1;
         while (lo < hi) {
           final mid = (lo + hi) ~/ 2;
@@ -118,6 +122,7 @@ class _TimeChartState extends State<_TimeChart> {
                           points,
                           point,
                           length,
+                          session,
                           _active != null,
                           tr,
                           DefaultTextStyle.of(context)
@@ -140,8 +145,8 @@ class _TimeChartState extends State<_TimeChart> {
 }
 
 class _Plot extends CustomPainter {
-  _Plot(this.instrument, this.points, this.focus, this.length, this.active,
-      this.tr, this.fonts);
+  _Plot(this.instrument, this.points, this.focus, this.length, this.session,
+      this.active, this.tr, this.fonts);
   final ExampleLanguage tr;
   final List<String>? fonts;
   final bool active;
@@ -150,15 +155,16 @@ class _Plot extends CustomPainter {
   final List<MinutePrice> points;
   final MinutePrice focus;
   final int length;
+  final FuturesSession? session;
 
   Map<int, String> _labels() {
-    if (instrument.domestic) {
-      final result = {0: clock(instrument.segments.first.$1)};
+    if (session case final hours?) {
+      final result = {0: clock(hours.segments.first.$1)};
       var slot = 0;
-      for (final (a, b) in instrument.segments) {
+      for (final (a, b) in hours.segments) {
         if (b - a >= 240) result[slot + 180] = '00:00';
         slot += b - a;
-        if (instrument.exchange == 'SHFE' && slot < instrument.slots) slot++;
+        if (instrument.exchange == 'SHFE' && slot < length) slot++;
         result[slot] = clock(b);
       }
       return result;
@@ -194,6 +200,7 @@ class _Plot extends CustomPainter {
     final low = reference - spread, high = reference + spread;
     double y(double price) => height * (high - price) / (high - low);
     double x(int slot) => inset + (w - 2 * inset) * slot / length;
+    double quoteX(int slot) => x(slot - (session?.start ?? 0));
     void label(String text, double dx, double dy, {Color? color}) {
       final p = TextPainter(
         text: TextSpan(
@@ -252,7 +259,7 @@ class _Plot extends CustomPainter {
     final dotPaint = Paint()..color = Colors.black;
     for (var i = 0; i < points.length; i++) {
       final point = points[i];
-      final dx = x(point.slot), dy = y(point.price);
+      final dx = quoteX(point.slot), dy = y(point.price);
       final prev = i > 0 ? points[i - 1] : null;
       if (point.average != null) {
         final sy = y(point.average!);
@@ -307,7 +314,7 @@ class _Plot extends CustomPainter {
         height / 2 - 14);
     label('0.00%', w - 6, height / 2 - 14);
     if (active) {
-      final fx = x(focus.slot), fy = y(focus.price);
+      final fx = quoteX(focus.slot), fy = y(focus.price);
       paint
         ..color = _colors.crosshairColor
         ..strokeWidth = .5;

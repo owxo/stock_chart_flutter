@@ -445,6 +445,44 @@ void main() {
     expect(() => parseOverseas(_day('TSLA'), 'AAPL', OverseasFeed.minute),
         throwsFormatException);
   });
+  test('A US holiday schedule cannot shift a previous trading day to premarket',
+      () {
+    final data = _day('AAPL');
+    final meta = data['meta'] as Map;
+    meta.remove('tradingPeriods');
+    meta['currentTradingPeriod'] = {
+      'regular': {
+        'start': _second(9, 30) + 4 * 86400,
+        'end': _second(16) + 4 * 86400
+      },
+    };
+    final series = parseOverseas(data, 'AAPL', OverseasFeed.minute);
+    expect(series.points.map((p) => p.session), [
+      OverseasSession.pre,
+      OverseasSession.regular,
+      OverseasSession.regular,
+      OverseasSession.post
+    ]);
+    expect(series.hours[OverseasSession.regular]!.map((w) => w.end),
+        contains(DateTime.utc(2026, 12, 24, 13)));
+  });
+  test('An explicit exchange window takes priority over the US calendar', () {
+    final data = _day('TSLA');
+    data['meta']['tradingPeriods']['regular'] = [
+      [
+        {'start': _second(9, 30), 'end': _second(11)},
+        {'start': _second(11), 'end': _second(14)},
+      ]
+    ];
+    data['meta']['currentTradingPeriod'] = {
+      'regular': {'start': _second(9, 30), 'end': _second(13)}
+    };
+    final series = parseOverseas(data, 'TSLA', OverseasFeed.minute);
+    expect(series.points.last.session, OverseasSession.regular);
+    expect(series.hours[OverseasSession.regular], hasLength(2));
+    expect(series.hours[OverseasSession.regular]!.last.end,
+        DateTime.utc(2026, 12, 24, 14));
+  });
   test('Aggregate unique trading dates and preserve missing volume', () {
     final data = parseOverseas(_tokyo(), '7203.T', OverseasFeed.daily);
     expect(data.bars.length, 3);

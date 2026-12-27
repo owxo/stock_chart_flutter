@@ -60,6 +60,7 @@ enum _Stock {
   mobile('港股', '中国移动', 'hk00941'),
   apple('美股', '苹果', 'usAAPL.OQ'),
   tesla('美股', '特斯拉', 'usTSLA.OQ'),
+  clrb('美股', 'Cellectar Biosciences', 'usCLRB.OQ'),
   hsbc('英股', '汇丰控股', 'ukHSBA'),
   toyota('日股', '丰田汽车', 'jp7203'),
   samsung('韩股', '三星电子', 'kr005930'),

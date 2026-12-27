@@ -119,6 +119,17 @@ void main() {
     expect(after.changePercent, .123);
   });
 
+  test('A 14:00 after-hours quote is valid only on an early close', () async {
+    final short =
+        await _load(extended: {..._apple, 'time': '2026-12-24 14:00:00'});
+    expect(short.extendedQuote?.time, DateTime(2026, 12, 24, 14));
+    final normal = await _load(
+        day: '20261223',
+        stamp: '2026-12-23 13:00:01',
+        extended: {..._apple, 'time': '2026-12-23 14:00:00'});
+    expect(normal.extendedQuote, isNull);
+  });
+
   test('Missing or malformed after-hours fields leave regular prices intact',
       () async {
     for (final invalid in <Object?>[
@@ -132,7 +143,7 @@ void main() {
         {'tag': 'night'},
         {'time': '2026-12-23 17:00:00'},
         {'time': '2026-12-25 17:00:00'},
-        {'time': '2026-12-24 15:59:59'},
+        {'time': '2026-12-24 12:59:59'},
         {'time': '2026-12-24 20:00:01'},
         {'time': '2026-12-24 17:60:00'},
         {'time': ''},

@@ -60,6 +60,81 @@ Widget _page(double width, {String symbol = _symbol}) => MaterialApp(
     );
 
 void main() {
+  testWidgets('CLRB uses the confirmed close without inserting diagnostic rows',
+      (tester) async {
+    const code = 'usCLRB.OQ';
+    final fields = List.filled(41, '')
+      ..[0] = 'delay'
+      ..[2] = 'CLRB.OQ'
+      ..[3] = '1.200'
+      ..[4] = '0.584'
+      ..[6] = '150103184'
+      ..[30] = '2026-12-24 13:00:01'
+      ..[31] = '0.616'
+      ..[32] = '105.66'
+      ..[35] = 'USD';
+    final data = {
+      'date': '20261224',
+      'data': [
+        '1258 1.210 143416133',
+        '1259 1.172 143694866',
+        '1300 1.185 143964716',
+        for (var m = 781; m <= 960; m++)
+          '${m ~/ 60}${(m % 60).toString().padLeft(2, '0')} 1.200 150103184',
+      ],
+    };
+    final client = MockClient((r) async {
+      final path = r.url.path;
+      final multi = path.endsWith('/dayus/query');
+      if (!multi && !path.endsWith('/UsMinute/query')) {
+        return http.Response('{"data":{}}', 200);
+      }
+      return http.Response(
+          jsonEncode({
+            'data': {
+              code: {
+                'qt': {code: fields},
+                'data': multi ? [data] : data
+              }
+            }
+          }),
+          200);
+    });
+    final chart = find.byWidgetPredicate((w) =>
+        w is CustomPaint &&
+        w.painter.runtimeType.toString() == '_IntradayPricePainter');
+    dynamic price() => tester.widget<CustomPaint>(chart).painter;
+    await http.runWithClient(() async {
+      try {
+        await tester.pumpWidget(_page(390, symbol: code));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('行情截至'), findsNothing);
+        expect(find.textContaining('快照 13:00'), findsNothing);
+        expect(find.textContaining('分时价格精度有限'), findsNothing);
+        expect(price().showPercentages, isFalse);
+        expect(price().regularCloseMinute, 780);
+        expect(price().points.last.time, DateTime(2026, 12, 24, 13));
+        expect(price().points.last.value, 1.2);
+        expect(price().points.last.volume, 6408318);
+        await tester
+            .tapAt(tester.getRect(chart).centerRight - const Offset(.2, 0));
+        await tester.pump();
+        expect(price().focusIndex, 2);
+        await tester.tap(find.byTooltip('图表设置'));
+        await tester.pumpAndSettle();
+        await tester.tapAt(tester.getCenter(find.text('显示重复报价时段')));
+        await tester.pumpAndSettle();
+        expect(price().points.last.time, DateTime(2026, 12, 24, 16));
+        expect(price().points[2].value, 1.185);
+        await tester.tap(find.text('五日'));
+        await tester.pumpAndSettle();
+        expect(price().points.last.time, DateTime(2026, 12, 24, 13));
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    }, () => client);
+  });
+
   for (final width in [320.0, 390.0]) {
     testWidgets(
         'US session menu shows two timestamped prices at $width pt and returns to intraday',

@@ -99,16 +99,29 @@ void main() {
         final qt = client.fields!;
         final rate = double.parse(qt[32]);
         final prior = double.parse(qt[4]);
-        final rounded = double.parse(qt[3]) == prior && rate != 0;
+        final last = double.parse(qt[3]);
         final chart = find.byWidgetPredicate((w) =>
             w is CustomPaint &&
             w.painter.runtimeType.toString() == '_IntradayPricePainter');
         final dynamic painter = tester.widget<CustomPaint>(chart).painter;
         expect(painter.points, isNotEmpty);
         expect(painter.referencePrice, prior);
+        // Sub-penny quotes can conflict with the feed's return even if the
+        // two rounded prices differ. Check the actual reported precision.
+        final price = qt[3] as String;
+        final digits = price.contains('.') ? price.split('.').last.length : 0;
+        final tick = double.parse('1e-$digits');
+        final computed = (last / prior - 1) * 100;
+        final minReturn = ((last - tick / 2) / (prior + tick / 2) - 1) * 100;
+        final maxReturn = ((last + tick / 2) / (prior - tick / 2) - 1) * 100;
+        final rounded = last == prior
+            ? rate != 0
+            : painter.points.last.value == last &&
+                (computed - rate).abs() > .005 &&
+                rate >= minReturn - .005 &&
+                rate <= maxReturn + .005;
         expect(painter.showPercentages, !rounded, reason: code);
-        expect(find.textContaining('已隐藏涨跌幅刻度'),
-            rounded ? findsOneWidget : findsNothing);
+        expect(find.textContaining('已隐藏涨跌幅刻度'), findsNothing);
         expect(find.textContaining('${qt[32]}%'), findsOneWidget);
       });
     }

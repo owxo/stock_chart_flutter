@@ -1,18 +1,18 @@
 part of 'tencent_stock_chart_page.dart';
 
 extension _SessionNotices on _TencentStockChartPageState {
-  String? _lineNotice(List<LinePoint> line,
-      {required bool minute, required String? precisionNotice}) {
+  String? _lineNotice(List<LinePoint> line, {required bool minute}) {
     final points = line.whereType<TencentMinutePoint>();
     final notices = [
-      if (_historyNotice(line.last.time) case final history?) history,
+      if (_historyNotice(line.last.time, showCutoff: !minute)
+          case final history?)
+        history,
       if (_hkClosingInterval case final close? when close.total != null)
         _tr('收盘汇总 · 分时 {0} / 五日 16:00 · 15:59 后合计，未计入分钟柱', [close.clock]),
       if (minute || _hkClosingInterval != null)
         if (_hkClosingReference case final reference?) reference,
       if (!minute)
         if (_fiveDayGap(line) case final gap?) gap,
-      if (precisionNotice != null) precisionNotice,
       if (minute) ...[
         if (_ukClosingMoveNotice case final warning?) warning,
         if (_ukMinuteNotice case final warning?) warning,
@@ -372,46 +372,9 @@ extension _SessionNotices on _TencentStockChartPageState {
   }
 
   // Keep all original counters and prices available to the session switch.
-  // On a shortened session the feed can repeat one quote until normal close.
-  // Suppress that tail only if price and every reported counter are unchanged.
-  List<LinePoint>? _withoutRepeatedTail(List<LinePoint> line) {
-    if (line.length < 2) return null;
-    final hk = _market == TencentMarket.hongKong;
-    final end = line.last.time;
-    if (end.hour * 60 + end.minute < 959) return null;
-    final boundary = hk ? 12 : 13;
-    final index = line.lastIndexWhere((p) =>
-        p.time.hour == boundary &&
-        p.time.minute == 0 &&
-        DateUtils.isSameDay(p.time, end));
-    if (index < 1 || index + 1 == line.length) return null;
-    final anchor = line[index];
-    if (anchor is! TencentMinutePoint ||
-        !anchor.hasPrice ||
-        (anchor.cumulativeVolume ?? 0) <= 0 ||
-        (hk && (anchor.cumulativeTurnover ?? 0) <= 0)) {
-      return null;
-    }
-    // A partial or halted series is not sufficient evidence for this filter.
-    if (line.length - index - 1 < 179) return null;
-    for (final p in line.skip(index + 1)) {
-      if (p is! TencentMinutePoint ||
-          p.value != anchor.value ||
-          p.cumulativeVolume != anchor.cumulativeVolume ||
-          p.cumulativeTurnover != anchor.cumulativeTurnover ||
-          !DateUtils.isSameDay(p.time, end)) {
-        return null;
-      }
-    }
-    return line.sublist(0, index + 1);
-  }
-
   List<LinePoint>? _regularSession(List<LinePoint> line) {
-    if (_embedded &&
-        (_market == TencentMarket.hongKong || _market == TencentMarket.us)) {
-      final compact = _withoutRepeatedTail(line);
-      if (compact != null) return compact;
-    }
+    final compact = regularEquityMinutes(line, _market, _snapshot);
+    if (!identical(compact, line)) return compact;
     if (_embedded && _isHkIndex && line.length > 1) {
       // A late identical summary (e.g. 18:30) must not stretch the plot.
       // Keep it accessible, and never discard an actual change.

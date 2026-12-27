@@ -41,7 +41,8 @@ extension _UkPrices on _TencentStockChartPageState {
     final q = _ukQuote;
     return q != null &&
         DateUtils.isSameDay(date, q.time) &&
-        q.time.hour * 60 + q.time.minute >= 16 * 60 + 30;
+        q.time.hour * 60 + q.time.minute >=
+            (exchangeCloseMinute('uk', date) ?? 990);
   }
 
   // Compare the two source precisions, not the chart's display precision.

@@ -21,12 +21,12 @@ enum TencentMarket {
 
   /// Exchange wall time. The closing print can include corrections.
   bool inContinuousSession(DateTime time) {
+    if (!usesUsMinute) return false;
+    final close = exchangeCloseMinute(name, time);
     final minute = time.hour * 60 + time.minute;
-    return switch (this) {
-      us => minute >= 9 * 60 + 30 && minute < 16 * 60,
-      uk => minute >= 8 * 60 && minute < 16 * 60 + 30,
-      _ => false,
-    };
+    return close != null &&
+        minute >= (this == us ? 570 : 480) &&
+        minute < close;
   }
 
   static TencentMarket of(String symbol) =>
