@@ -53,6 +53,7 @@ enum _Stock {
   pingAn('A 股', '平安银行', 'sz000001'),
   moutai('A 股', '贵州茅台', 'sh600519'),
   byd('A 股', '比亚迪', 'sz002594'),
+  keheng('A 股', '科恒股份', 'sz300340'),
   jinbo('北交所', '锦波生物', 'bj920982'),
   tencent('港股', '腾讯控股', 'hk00700'),
   bydH('港股', '比亚迪股份', 'hk01211'),
@@ -197,7 +198,7 @@ class _ComparisonPageState extends State<_ComparisonPage> {
       referenceHeights: _stock.chartHeights,
       supplementBeijingAverage: true,
       postSessionInset: switch (_stock) {
-        _Stock.pingAn || _Stock.byd || _Stock.moutai => 30,
+        _Stock.pingAn || _Stock.byd || _Stock.moutai || _Stock.keheng => 30,
         _ => 0,
       },
       hongKongDepth: hongKongSample(_stock.symbol),

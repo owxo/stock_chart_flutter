@@ -81,15 +81,18 @@ Future<http.Response> _quotes(http.Request request,
 Future<void> _run(WidgetTester tester, Future<void> Function() verify,
     {String symbol = _symbol,
     double inset = 0,
+    double width = 390,
+    double? height,
     Future<http.Response> Function(http.Request) respond = _quotes}) async {
   await http.runWithClient(() async {
     try {
       await tester.pumpWidget(MaterialApp(
           home: Center(
         child: SizedBox(
-            width: 390,
+            width: width,
             child: TencentStockChartPage.embedded(
                 symbol: symbol,
+                height: height,
                 autoRefreshSeconds: 3,
                 postSessionInset: inset)),
       )));
@@ -683,28 +686,132 @@ void main() {
     });
   });
 
-  testWidgets('A one-sided book fits its actual rows without false totals',
+  testWidgets('A limit-up book keeps five ask slots and fills a tall panel',
       (tester) async {
-    await _run(tester, () async {
-      expect(find.text('五档卖量'), findsNothing);
-      expect(find.text('五档买量'), findsNothing);
-      expect(find.text('卖1'), findsNothing);
-      expect(find.text('买1').hitTestable(), findsOneWidget);
-      expect(find.text('买5').hitTestable(), findsOneWidget);
-      final rowHeight = tester.getCenter(find.text('买2')).dy -
-          tester.getCenter(find.text('买1')).dy;
-      expect(rowHeight, greaterThan(32));
-      await tester.tap(find.text('明细'));
-      await tester.pumpAndSettle();
-      expect(find.text('买1'), findsOneWidget);
-      expect(find.text('买2'), findsNothing);
-    }, respond: (request) async {
-      final response = await _quotes(request);
-      if (!request.url.path.endsWith('/minute/query')) return response;
-      final result = jsonDecode(response.body);
-      final fields = result['data'][_symbol]['qt'][_symbol] as List;
-      fields.fillRange(19, 29, '0');
-      return http.Response(jsonEncode(result), 200);
-    });
+    const symbol = 'sz300340';
+    await tester.binding.setSurfaceSize(const Size(393, 852));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await _run(
+        tester,
+        () async {
+          double y(String name) => tester.getCenter(find.text(name)).dy;
+          for (final name in [
+            '五档卖量',
+            '卖5',
+            '卖4',
+            '卖3',
+            '卖2',
+            '卖1',
+            '买1',
+            '买2',
+            '买3',
+            '买4',
+            '买5',
+            '五档买量'
+          ]) {
+            expect(find.text(name).hitTestable(), findsOneWidget);
+          }
+          final panel = find
+              .byKey(const PageStorageKey(('tencent-market', symbol, true)));
+          final missing = find.descendant(of: panel, matching: find.text('--'));
+          expect(missing, findsNWidgets(11));
+          for (final text in tester.widgetList<Text>(missing)) {
+            expect(text.style!.color, const Color(0xFF999999));
+          }
+          expect(y('卖5'), lessThan(y('卖1')));
+          expect(y('买1') - y('卖1'), closeTo(y('买2') - y('买1') + 6, .1));
+          expect(y('买5'), closeTo(y('8.16'), 2));
+          expect(y('买1'), closeTo(y('20761'), 2));
+          expect(y('五档买量'), closeTo(y('21452'), 2));
+          expect(y('明细') - y('五档买量'), inInclusiveRange(20, 35));
+          expect(find.text('8.17'), findsNothing);
+          await tester.tap(find.text('明细'));
+          await tester.pumpAndSettle();
+          expect(find.text('卖1'), findsOneWidget);
+          expect(find.text('买1'), findsOneWidget);
+          expect(find.text('卖2'), findsNothing);
+          expect(find.text('买2'), findsNothing);
+          await tester.tap(find.text('成交'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('五档'));
+          await tester.pumpAndSettle();
+          expect(find.text('21452').hitTestable(), findsOneWidget);
+          await tester.tap(find.byTooltip('横屏查看'));
+          await tester.pumpAndSettle();
+          expect(find.text('卖5'), findsOneWidget);
+          expect(find.text('买5'), findsOneWidget);
+          expect(find.text('20761'), findsOneWidget);
+          await tester.tap(find.byTooltip('退出全屏'));
+          await tester.pumpAndSettle();
+          expect(find.text('21452').hitTestable(), findsOneWidget);
+        },
+        symbol: symbol,
+        width: 393,
+        height: 640,
+        respond: (request) async {
+          if (!request.url.path.endsWith('/minute/query')) {
+            return _quotes(request);
+          }
+          // 科恒股份, 2026-12-25. Buy 5 is 8.16 despite the two-tick gap.
+          final fields = List.filled(31, '')
+            ..[4] = '6.84'
+            ..[30] = '${_date}161415'
+            ..setRange(
+                9, 19, '8.21 20761 8.20 57 8.19 573 8.18 46 8.16 15'.split(' '))
+            ..fillRange(19, 29, '0');
+          return http.Response(
+              jsonEncode({
+                'code': 0,
+                'data': {
+                  symbol: {
+                    'data': {
+                      'date': _date,
+                      'data': ['1500 8.21 428102 334659882.45']
+                    },
+                    'qt': {symbol: fields}
+                  }
+                }
+              }),
+              200);
+        });
   });
+
+  for (final mode in ['asks only', 'missing bid 3', 'empty']) {
+    testWidgets('Mainland depth with $mode', (tester) async {
+      await _run(tester, () async {
+        if (mode == 'empty') {
+          expect(find.text('暂无五档数据'), findsOneWidget);
+          expect(find.text('卖1'), findsNothing);
+          expect(find.text('买1'), findsNothing);
+          return;
+        }
+        expect(find.text('400'), findsOneWidget);
+        expect(find.text('150'), findsNothing);
+        expect(find.text('买5').hitTestable(), findsOneWidget);
+        final blanks = find.text('--');
+        expect(blanks, findsNWidgets(mode == 'asks only' ? 11 : 3));
+        final bidBar = find.byWidgetPredicate(
+            (w) => w is ColoredBox && w.color == const Color(0xFFE73030));
+        expect(tester.getSize(bidBar).width, 0);
+        if (mode == 'missing bid 3') {
+          double y(String name) => tester.getCenter(find.text(name)).dy;
+          expect(y('买4'), closeTo(y('12.07'), 2));
+          expect(y('买3'), closeTo((y('买2') + y('买4')) / 2, .1));
+          expect(find.text('12.08'), findsNothing);
+          expect(find.text('120'), findsNothing);
+        }
+      }, respond: (request) async {
+        final response = await _quotes(request);
+        if (!request.url.path.endsWith('/minute/query')) return response;
+        final result = jsonDecode(response.body);
+        final fields = result['data'][_symbol]['qt'][_symbol] as List;
+        if (mode == 'missing bid 3') {
+          fields.fillRange(13, 15, '');
+        } else {
+          fields.fillRange(9, mode == 'empty' ? 29 : 19, '0');
+        }
+        return http.Response(jsonEncode(result), 200);
+      });
+    });
+  }
 }

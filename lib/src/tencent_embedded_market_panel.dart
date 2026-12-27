@@ -5,6 +5,7 @@ const _bidRed = Color(0xFFFF0000);
 const _askGreen = Color(0xFF009900);
 const _marketInk = Color(0xFF323232);
 const _marketLabel = Color(0xFF666666);
+const _missingInk = Color(0xFF999999);
 const _balanceRed = Color(0xFFE73030);
 // DIN Alternate is available as a system font on iOS. Keep scale-down
 // fitting for wider fallback digits and instruments with long prices.
@@ -68,6 +69,7 @@ extension _EmbeddedMarketPanel on _TencentStockChartPageState {
         _lotReadout &&
         available >=
             minimumRowHeight * book.length + gap + 2 * _depthTotalHeight;
+    final rowsHeight = available - gap - (totals ? 2 * _depthTotalHeight : 0);
     final bookTab = us ? '明细' : '五档';
     final best = (expanded || us) && depth && bodyHeight >= 90
         ? book.where((row) => row.level == 1).toList()
@@ -153,18 +155,9 @@ extension _EmbeddedMarketPanel on _TencentStockChartPageState {
               if (depth && book.isEmpty)
                 SizedBox(height: available, child: _buildPanelEmpty('暂无五档数据'))
               else if (depth)
-                ..._depthRows(
-                    book,
-                    book,
-                    referencePrice,
-                    widePrice,
-                    ((available - gap - (totals ? 2 * _depthTotalHeight : 0)) /
-                            book.length)
-                        .clamp(minimumRowHeight,
-                            bond || book.length < 10 ? 44.0 : 32.0)
-                        .toDouble(),
-                    separatorHeight: separator,
-                    totals: totals)
+                ..._depthRows(book, book, referencePrice, widePrice,
+                    max(minimumRowHeight, rowsHeight / book.length),
+                    separatorHeight: separator, totals: totals)
               else if (trades.isNotEmpty)
                 _recentStats(trades, available)
             ],
@@ -431,16 +424,21 @@ extension _EmbeddedMarketPanel on _TencentStockChartPageState {
   List<Widget> _depthRows(List<_OrderLevelRow> visible,
       List<_OrderLevelRow> book, double? reference, bool wide, double height,
       {bool totals = false, double separatorHeight = 6}) {
-    double peak = 0, bids = 0, asks = 0;
+    double peak = 0;
+    double? bids = 0, asks = 0;
     for (final level in book) {
-      peak = max(peak, level.volume);
+      final volume = level.quote?.volume;
+      if (volume != null) peak = max(peak, volume);
+      // Each side needs all its quotes for a meaningful five-level total.
       if (level.isBid) {
-        bids += level.volume;
+        bids = bids == null || volume == null ? null : bids + volume;
       } else {
-        asks += level.volume;
+        asks = asks == null || volume == null ? null : asks + volume;
       }
     }
-    Widget sum(String title, double volume, Color color) => Container(
+    String quantity(double? volume) =>
+        volume == null ? '--' : _formatPanelVolume(volume);
+    Widget sum(String title, double? volume, Color color) => Container(
         height: _depthTotalHeight,
         padding: const EdgeInsets.only(left: 2.5, right: 1.5),
         child: Row(children: [
@@ -456,7 +454,10 @@ extension _EmbeddedMarketPanel on _TencentStockChartPageState {
             child: FittedBox(
               alignment: Alignment.centerRight,
               fit: BoxFit.scaleDown,
-              child: Text(_formatPanelVolume(volume), style: _panelNumber),
+              child: Text(quantity(volume),
+                  style: volume == null
+                      ? _panelNumber.copyWith(color: _missingInk)
+                      : _panelNumber),
             ),
           ),
         ]));
@@ -465,22 +466,23 @@ extension _EmbeddedMarketPanel on _TencentStockChartPageState {
     ];
     for (final (index, level) in visible.indexed) {
       final bid = level.isBid;
+      final quote = level.quote;
       if (bid && index > 0 && !visible[index - 1].isBid) {
+        final bidShare = bids != null && asks != null && bids + asks > 0
+            ? bids / (bids + asks)
+            : null;
         rows.add(SizedBox(
             height: separatorHeight,
             child: Center(
               child: Semantics(
-                label: _tr('委买 {0}{1}，委卖 {2}{1}', [
-                  _formatPanelVolume(bids),
-                  _tr(_tradeUnit),
-                  _formatPanelVolume(asks)
-                ]),
+                label: _tr('委买 {0}{1}，委卖 {2}{1}',
+                    [quantity(bids), _tr(_tradeUnit), quantity(asks)]),
                 child: Container(
                   height: 2,
-                  color: bids + asks > 0 ? _askGreen : const Color(0xFFEAEAEA),
+                  color: bidShare != null ? _askGreen : const Color(0xFFEAEAEA),
                   alignment: Alignment.centerLeft,
                   child: FractionallySizedBox(
-                    widthFactor: bids + asks > 0 ? bids / (bids + asks) : 0,
+                    widthFactor: bidShare ?? 0,
                     heightFactor: 1,
                     child: const ColoredBox(color: _balanceRed),
                   ),
@@ -491,12 +493,14 @@ extension _EmbeddedMarketPanel on _TencentStockChartPageState {
       rows.add(_quoteLine(
         level.label(_tr),
         level.priceText,
-        _formatPanelVolume(level.volume),
+        quantity(quote?.volume),
         wide: wide,
         height: height,
-        priceColor: _quoteInk(level.price, reference),
+        priceColor:
+            quote == null ? _missingInk : _quoteInk(quote.price, reference),
+        volumeColor: quote == null ? _missingInk : _marketInk,
         depthColor: bid ? const Color(0xFFFAD6D6) : const Color(0xFFCCEBCC),
-        fraction: peak > 0 ? level.volume / peak : 0,
+        fraction: quote != null && peak > 0 ? quote.volume / peak : 0,
       ));
     }
     if (totals) rows.add(sum(_tr('五档买量'), bids, _balanceRed));

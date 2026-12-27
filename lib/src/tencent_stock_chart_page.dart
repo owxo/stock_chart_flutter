@@ -2280,14 +2280,9 @@ class _TencentStockChartPageState extends State<TencentStockChartPage>
         _belongsToSession(_orderBook?.quoteTime, session) ? _orderBook : null;
     final batch = _currentTrades;
     final referencePrice = book?.previousClose;
-    final orderRows = [
-      for (final level in book?.sells.reversed ?? const <TencentOrderLevel>[])
-        _OrderLevelRow(false, level.level, level.price, level.volume,
-            priceText: level.priceText),
-      for (final level in book?.buys ?? const <TencentOrderLevel>[])
-        _OrderLevelRow(true, level.level, level.price, level.volume,
-            priceText: level.priceText),
-    ];
+    final orderRows = _OrderLevelRow.fromBook(book,
+        fixedDepth:
+            _embedded && _lotReadout && !isTencentMainlandIndex(_symbol));
     final details = _tradeDetailsBatch ?? batch;
     if (_wide.isShowing && _lotReadout) {
       return _wideIntraday(data, orderRows, referencePrice);
@@ -2463,16 +2458,36 @@ bool _belongsToSession(DateTime? quoteDate, DateTime? session) =>
     DateUtils.isSameDay(quoteDate, session);
 
 class _OrderLevelRow {
-  const _OrderLevelRow(this.isBid, this.level, this.price, this.volume,
-      {required this.priceText});
+  const _OrderLevelRow(this.isBid, this.level, this.quote);
+
+  static List<_OrderLevelRow> fromBook(TencentOrderBook? book,
+      {required bool fixedDepth}) {
+    if (book == null || (book.buys.isEmpty && book.sells.isEmpty)) {
+      return const [];
+    }
+    if (!fixedDepth) {
+      return [
+        for (final ask in book.sells.reversed)
+          _OrderLevelRow(false, ask.level, ask),
+        for (final bid in book.buys) _OrderLevelRow(true, bid.level, bid),
+      ];
+    }
+    // Keep the spread in the middle even at a price limit. Levels are
+    // exchange ranks, so a gap in price ticks does not imply a missing rank.
+    final asks = {for (final ask in book.sells) ask.level: ask};
+    final bids = {for (final bid in book.buys) bid.level: bid};
+    return [
+      for (int i = 5; i >= 1; i--) _OrderLevelRow(false, i, asks[i]),
+      for (int i = 1; i <= 5; i++) _OrderLevelRow(true, i, bids[i]),
+    ];
+  }
 
   final bool isBid;
   final int level;
   String label(ChartStrings tr) => tr(isBid ? '买{0}' : '卖{0}', [level]);
 
-  final double price;
-  final double volume;
-  final String priceText;
+  final TencentOrderLevel? quote;
+  String get priceText => quote?.priceText ?? '--';
 }
 
 /// Price, volume and pointer hit testing must use the same trading clock.

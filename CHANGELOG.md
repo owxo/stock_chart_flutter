@@ -1,3 +1,10 @@
+## 0.2.3
+
+- Keep all ten positions in the embedded mainland order book when bids or
+  asks are missing. Show placeholders for missing quotes and incomplete
+  totals, and fit rows to the available height in portrait and landscape.
+- Add Keheng (sz300340) to the phone example.
+
 ## 0.2.2
 
 - Remove the Tencent day trade button from trade statistics. Keep recent

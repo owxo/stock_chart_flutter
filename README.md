@@ -33,7 +33,7 @@ constraint. Existing chart constructors still work.
 
 ```yaml
 dependencies:
-  stock_chart_flutter: ^0.2.2
+  stock_chart_flutter: ^0.2.3
 ```
 
 For network quotes, declare `android.permission.INTERNET` in the Android
@@ -267,10 +267,13 @@ You can also swipe the language row. The app keeps the current symbol
 and period when you change languages, and keeps the language when you
 switch instruments.
 
-Use **Symbols** to choose among 33 instruments. The default stock view
+Use **Symbols** to choose among 34 instruments. The default stock view
 uses Tencent quotes. Tap or hold to inspect a point. The expanded view
 retains the current symbol and offers a collapsible instrument list.
 
+- Mainland stocks keep five bid and five ask positions whenever at least
+  one quote is available. `--` marks a missing quote or an incomplete
+  side's total. The balance bar turns gray if either side is incomplete.
 - **Trades → Details** keeps the pie chart visible. **Depth → Details** keeps
   the best bid and ask. **View trades** opens the trade list. Pause
   the list and tap **Trade time** to jump to a loaded minute.

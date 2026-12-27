@@ -204,13 +204,14 @@ extension _TencentStockChartRightPanel on _TencentStockChartPageState {
           else ...[
             _buildMarketHeader('档位', widePrice: widePrice),
             for (final row in orderBook)
-              _buildMarketRow(
-                row.label(_tr),
-                row.priceText,
-                _formatPanelVolume(row.volume),
-                widePrice: widePrice,
-                priceColor: _priceColor(row.price, referencePrice),
-              ),
+              if (row.quote case final quote?)
+                _buildMarketRow(
+                  row.label(_tr),
+                  quote.priceText,
+                  _formatPanelVolume(quote.volume),
+                  widePrice: widePrice,
+                  priceColor: _priceColor(quote.price, referencePrice),
+                ),
           ],
         _buildDetailsToggle(expanded: false),
         if (trades.isEmpty)

@@ -483,7 +483,7 @@ extension _WideQuotes on _TencentStockChartPageState {
           key: ValueKey(selected),
           children: selected == 0
               ? _depthRows(book, book, previous, wide,
-                  ((box.maxHeight - 6) / 10).clamp(20.0, 32.0))
+                  max(20.0, (box.maxHeight - 6) / book.length))
               : [_recentStats(trades, box.maxHeight)],
         );
       })),
